@@ -22,7 +22,7 @@ $('.index .coins').innerHTML = COINS.map(c => `<a href="#${c.s.toLowerCase()}" d
 
 $('.tiles').innerHTML = COINS.map(c => `<a class="tile" href="#${c.s.toLowerCase()}" data-s="${c.s}">
   <svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><path/></svg>
-  <b>${c.s}</b><span class="nm">${c.name}</span><span class="tp">…</span><span class="tc"></span><span class="ts"></span></a>`).join('');
+  <b>${c.s}</b><span class="nm">${c.name === c.s ? '&nbsp;' : c.name}</span><span class="tp">…</span><span class="tc"></span><span class="ts"></span></a>`).join('');
 
 for (const box of $$('.period')) {
   box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Durée observée');
@@ -39,7 +39,7 @@ const strata = new Strata($('.strata'), r => {
 // Sur un écran étroit, le paysage remplit tout ce qui reste sous la conclusion.
 function fit() {
   const box = $('.strata'), narrow = getComputedStyle($('.left', pages.coin)).display === 'contents';
-  const h = narrow ? Math.max(290, pages.coin.clientHeight - box.offsetTop) + 'px' : '';
+  const h = narrow ? Math.max(290, pages.coin.clientHeight - box.offsetTop - 34) + 'px' : '';   // 34 px laissent deviner la suite
   if (box.style.height !== h) box.style.height = h;
 }
 new ResizeObserver(() => { if (ui.page === 'coin') fit(); }).observe(pages.coin);

@@ -28,6 +28,7 @@ const WORDS = [
   ['Liquidation', 'La bourse ferme ton pari de force parce que tes pertes ont mangé ta mise.'],
   ['Short squeeze', 'Le prix monte, les vendeurs sont obligés de racheter pour limiter les dégâts, et leurs rachats font monter le prix encore plus vite.'],
   ['Long squeeze', 'La même chose à l’envers : les acheteurs vendent en urgence et la chute s’accélère.'],
+  ['Comptes à la hausse', 'Sur 100 comptes ouverts sur la bourse, combien misent sur la hausse. Un petit compte pèse autant qu’un gros, donc la majorité peut se tromper.'],
   ['Indice peur et avidité', 'Une note de 0 à 100 sur l’humeur du marché. Près de 0, tout le monde a peur. Près de 100, tout le monde veut acheter.'],
   ['Md$ et M$', 'Milliards et millions de dollars.'],
 ];
@@ -85,7 +86,7 @@ export function buildGuide(el) {
 
   <section data-ch="exemple" class="wide"><div>
     <h2>Exemple en direct <span data-out="on"></span></h2>
-    <p>Voilà comment le site traduit les chiffres de maintenant, étape par étape.</p>
+    <p>Voilà comment le site traduit les chiffres de maintenant, étape par étape. Pour un autre exemple, ouvre une autre crypto puis reviens ici.</p>
   </div><ol class="steps"></ol></section>
 
   <section data-ch="simu" class="wide sim"><div>

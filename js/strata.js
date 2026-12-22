@@ -1,6 +1,7 @@
 // Le paysage : trois collines qui partagent la même échelle de temps.
 // La crête de chaque colline est la courbe : le prix au fond, l'open interest devant, le funding au premier plan.
 import { valueAt, fundAt, readAt } from 'feeds';
+import { moment } from 'format';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (name, attrs = {}) => { const e = document.createElementNS(NS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
@@ -172,7 +173,7 @@ export class Strata {
       if (ys) { const a = Math.floor(i), b = Math.min(ys.length - 1, a + 1); dots[j].setAttribute('cx', x); dots[j].setAttribute('cy', ys[a] + (ys[b] - ys[a]) * (i - a)); }
     });
     if (this.when) {
-      this.when.textContent = new Intl.DateTimeFormat('fr-FR', v.key === '24h' ? { weekday: 'long', hour: 'numeric', minute: '2-digit' } : { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric' }).format(t);
+      this.when.textContent = moment(t, v.key === '24h');
       const w = this.when.offsetWidth; this.when.style.left = Math.max(8, Math.min(G.W - w - 8, x - w / 2)) + 'px';
     }
     this.onScrub?.(readAt(v, t));

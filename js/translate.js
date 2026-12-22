@@ -121,8 +121,8 @@ export function market(list) {
   const oi = r.filter(x => x.o > 0).length - r.filter(x => x.o < 0).length;
   const hot = r.filter(x => x.g > 0).length, cold = r.filter(x => x.g < 0).length;
   const part = k => k / n;
-  let title = part(up) >= .8 ? 'Ça monte presque partout' : part(up) > .55 ? 'La plupart montent'
-    : part(down) >= .8 ? 'Ça baisse presque partout' : part(down) > .55 ? 'La plupart baissent'
+  let title = part(up) >= .8 ? 'Ça monte presque partout' : part(up) > .55 ? 'La plupart des cryptos montent'
+    : part(down) >= .8 ? 'Ça baisse presque partout' : part(down) > .55 ? 'La plupart des cryptos baissent'
     : part(flat) > .55 ? 'Le marché est calme' : 'Le marché est partagé';
   title += oi / n >= .33 ? ', et de nouveaux paris arrivent' : oi / n <= -.33 ? ', et des paris se ferment' : '';
   const count = [[up, 'monte', 'montent'], [down, 'baisse', 'baissent'], [flat, 'bouge peu', 'bougent peu']]
