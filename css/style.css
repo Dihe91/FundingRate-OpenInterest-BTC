@@ -67,6 +67,7 @@ main { position: relative; overflow: hidden; background: var(--bg); transition: 
 
 .coin { background: var(--sky); color: var(--ink); display: flex; flex-direction: column; transition: background-color .35s; }
 .coin .left, .coin .right { display: contents; }
+.head, .verdict { touch-action: pan-y; }
 .head { order: 1; display: grid; grid-template: 'n per' auto 'px ch' auto / 1fr auto; align-items: center; gap: 0 12px; padding: 8px 14px 0; }
 .head h1 { grid-area: n; font-size: 21px; }
 .head .period { grid-area: per; }
@@ -78,7 +79,7 @@ main { position: relative; overflow: hidden; background: var(--bg); transition: 
 .verdict h2 { font-size: clamp(27px, 7.6vw, 40px); }
 .verdict .why { margin-top: 5px; line-height: 1.36; text-wrap: pretty; }
 
-.strata { order: 3; flex: none; position: relative; overflow: hidden; min-height: 290px; padding-bottom: env(safe-area-inset-bottom); touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
+.strata { order: 3; flex: none; position: relative; overflow: hidden; min-height: 290px; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
 .strata svg { position: absolute; inset: 0; display: block; }
 .hill { transition: fill .35s; }
 .strata .hill.price, .scene .hill.price { fill: var(--s1); }
@@ -239,7 +240,7 @@ tbody th { font-weight: 800; }
   .coin { display: grid; grid-template-columns: var(--split, minmax(0, 1fr)) minmax(0, 1fr); overflow: hidden; }
   .coin .left { display: flex; flex-direction: column; min-height: 0; background: var(--sky); }
   .coin .right { display: block; overflow-y: auto; overscroll-behavior: contain; background: var(--paper); color: var(--text); }
-  .strata { flex: 1 1 0; min-height: 0; height: auto !important; }
+  .strata { flex: 1 1 0; min-height: 0; height: auto !important; padding-bottom: env(safe-area-inset-bottom); }
   .px { font-size: 40px; }
   .cap p span { display: none; }
   .verdict { padding: 14px 18px 0; } .verdict h2 { font-size: 26px; }

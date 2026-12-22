@@ -7,7 +7,7 @@ Le prix, l’open interest et le funding rate de 12 grandes cryptos, en direct, 
 ## Ce qu’on y trouve
 
 - **Tout** : les 12 cryptos sur un seul écran, chacune avec sa couleur, sa courbe et une conclusion en trois mots.
-- **Une crypto** : trois collines qui partagent la même échelle de temps (le prix au fond, l’open interest devant, le funding rate au premier plan) et la traduction de ce qui se passe. En glissant le doigt sur les collines, on remonte le temps et la conclusion se réécrit.
+- **Une crypto** : trois collines qui partagent la même échelle de temps (le prix au fond, l’open interest devant, le funding rate au premier plan) et la traduction de ce qui se passe. En glissant le doigt sur les collines, on remonte le temps et la conclusion se réécrit. En le glissant sur le titre, on passe à la crypto suivante.
 - **Comprendre** : tout est expliqué, avec un exemple en direct et un traducteur à essayer soi-même.
 
 Le site remplit l’écran de l’iPhone Duo plié ou déplié, dans les deux sens. Pour enlever les barres de Safari : Partager, puis « Sur l’écran d’accueil ».

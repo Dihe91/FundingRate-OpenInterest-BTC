@@ -105,6 +105,19 @@ function go() {
 }
 addEventListener('hashchange', go);
 
+// Glisser le doigt sur le titre ou la conclusion : crypto suivante ou précédente.
+for (const zone of [$('.head'), $('.verdict')]) {
+  let from = null;
+  zone.addEventListener('pointerdown', e => { from = e.pointerType === 'mouse' ? null : [e.clientX, e.clientY]; });
+  zone.addEventListener('pointerup', e => {
+    if (!from) return;
+    const dx = e.clientX - from[0], dy = e.clientY - from[1]; from = null;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    const n = COINS.findIndex(c => c.s === ui.coin) + (dx < 0 ? 1 : -1);
+    location.hash = COINS[(n + COINS.length) % COINS.length].s.toLowerCase();
+  });
+}
+
 async function setKey(k) {
   if (k === ui.key) return;
   ui.key = k; ui.scrub = null; memo.clear();
@@ -114,14 +127,15 @@ async function setKey(k) {
 
 // ---------- Affichage ----------
 
-// Quand un chiffre hésite autour d'un seuil, la phrase attend 8 secondes avant de changer.
+// Quand un chiffre hésite autour d'un seuil, la phrase attend 8 secondes avant de changer. Un vrai mouvement passe tout de suite.
 const memo = new Map();
 function steady(v) {
-  const id = v.sym + v.key, now = [v.say.p, v.say.o, v.say.g].join(), m = memo.get(id), t = Date.now();
-  if (!m || m.now === now) { memo.set(id, { now, say: v.say }); return v.say; }
-  if (m.next !== now) { m.next = now; m.t = t; return m.say; }
-  if (t - m.t < 8000) return m.say;
-  memo.set(id, { now, say: v.say }); return v.say;
+  const id = v.sym + v.key, s = v.say, now = [s.p, s.o, s.g].join(), m = memo.get(id), t = Date.now();
+  if (!m || m.now === now) { memo.set(id, { now, say: s }); return s; }
+  if (m.next !== now) { m.next = now; m.t = t; }
+  const jump = ['p', 'o', 'g'].some(k => m.say[k] === null || s[k] === null || Math.abs(s[k] - m.say[k]) >= 2);
+  if (!jump && t - m.t < 8000) return m.say;
+  memo.set(id, { now, say: s }); return s;
 }
 
 const views = {};
@@ -139,6 +153,9 @@ function status() {
   if (state.live) return 'En direct';
   return 'Connexion…';
 }
+
+// Dit l'heure des chiffres quand ils ne sont plus en direct.
+const age = () => state.savedAt ? 'chiffres de ' + f.hour(state.savedAt) : !state.live && state.lastTick && Date.now() - state.lastTick > 20e3 ? 'chiffres de ' + f.hour(state.lastTick) : '';
 
 function paintTout() {
   const all = COINS.map(c => [c, current(c.s)]);
@@ -176,7 +193,7 @@ function paintCoin() {
   page.classList.remove('empty'); $('.strata').classList.toggle('on', !!state.live && !state.savedAt);
   const r = ui.scrub || v, s = r.say, past = !!ui.scrub;
   put($('.px', page), f.price(r.value));
-  html($('.ch', page), `${f.arrow(Math.sign(Math.round(r.dPrice * 10)))}<b>${f.pctPlain(r.dPrice)}</b> <span>${past ? 'à ce moment-là' : f.fr(w.since)}</span>`);
+  html($('.ch', page), `${f.arrow(Math.sign(Math.round(r.dPrice * 10)))}<b>${f.pctPlain(r.dPrice)}</b> <span>${past ? 'à ce moment-là' : age() || f.fr(w.since)}</span>`);
   put($('.verdict h2', page), s.title); html($('.why', page), f.esc(s.why));
   $('.rope b', page).style.setProperty('--at', s.lean); $('.rope', page).setAttribute('aria-label', `Qui mène ? ${LEAN[s.lean]}.`);
 
