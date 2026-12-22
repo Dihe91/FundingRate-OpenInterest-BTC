@@ -4,7 +4,96 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Crypto en clair</title>
-<style>html,body{height:100%;margin:0;background:#1a0e02;color:#fff;font:600 22px/1.3 system-ui,sans-serif}body{display:grid;place-items:center;text-align:center;padding:24px;box-sizing:border-box}</style>
+<meta name="description" content="Le prix, l’open interest et le funding rate de 12 grandes cryptos, en direct, traduits en phrases simples.">
+<meta name="theme-color" content="#ffffff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="En clair">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preload" href="fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css?v=1">
+<!-- Après une modification, augmenter tous les v= de cette page : les téléphones prennent alors la nouvelle version. -->
+<script type="importmap">
+{ "imports": {
+  "config": "./js/config.js?v=1",
+  "translate": "./js/translate.js?v=1",
+  "feeds": "./js/feeds.js?v=1",
+  "strata": "./js/strata.js?v=1",
+  "guide": "./js/guide.js?v=1",
+  "format": "./js/format.js?v=1"
+} }
+</script>
+<script type="module" src="js/app.js?v=1"></script>
 </head>
-<body><p>Crypto en clair arrive dans quelques minutes.</p></body>
+<body>
+<div id="app" data-view="tout">
+
+  <nav class="index" aria-label="Pages">
+    <a class="all" href="#tout">Tout</a>
+    <div class="coins"></div>
+    <a class="learn" href="#comprendre">Comprendre</a>
+  </nav>
+
+  <main>
+
+    <section class="page tout">
+      <header class="market">
+        <div class="m-words">
+          <h1>Crypto en clair</h1>
+          <p>Connexion aux bourses…</p>
+        </div>
+        <div class="m-tools">
+          <div class="period"></div>
+          <p class="status" role="status"></p>
+        </div>
+      </header>
+      <div class="tiles"></div>
+    </section>
+
+    <section class="page coin" hidden>
+      <div class="left">
+        <header class="head">
+          <h1></h1>
+          <div class="period"></div>
+          <p class="px"></p>
+          <p class="ch"></p>
+        </header>
+        <div class="strata" tabindex="0" role="group" aria-label="Courbes du prix, de l’open interest et du funding rate. Flèches gauche et droite pour remonter le temps.">
+          <div class="cap" data-layer="oi"><h3>Open interest</h3><output></output><p></p></div>
+          <div class="cap" data-layer="fund"><h3>Funding rate</h3><output></output><p></p></div>
+          <span class="when"></span>
+        </div>
+      </div>
+      <div class="right">
+        <div class="verdict">
+          <h2 aria-live="polite"></h2>
+          <p class="why"></p>
+        </div>
+        <div class="notes">
+          <figure class="rope" aria-label="Qui mène ?">
+            <div class="track"><i></i><i></i><i></i><i></i><i></i><b></b></div>
+            <figcaption><span>Vendeurs</span><span>Équilibre</span><span>Acheteurs</span></figcaption>
+          </figure>
+          <dl class="three">
+            <div><dt>Prix</dt><dd class="v"></dd><dd class="s"></dd></div>
+            <div><dt>Open interest</dt><dd class="v"></dd><dd class="s"></dd></div>
+            <div><dt>Funding rate</dt><dd class="v"></dd><dd class="s"></dd></div>
+          </dl>
+          <div class="watch"><h3>À surveiller</h3><p></p></div>
+          <div class="crowd" hidden><h3></h3><div class="split"><i></i></div><p></p></div>
+          <div class="venues" hidden><h3>Le funding sur chaque bourse</h3><ul></ul><p>En % toutes les 8 heures.</p></div>
+          <p class="fine"><span class="src"></span> Lecture automatique des chiffres, pas un conseil d’achat ou de vente. <a href="#comprendre">Comment lire tout ça</a></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page guide" hidden></section>
+
+  </main>
+</div>
+<noscript>Ce site a besoin de JavaScript pour lire les chiffres des bourses.</noscript>
+</body>
 </html>
