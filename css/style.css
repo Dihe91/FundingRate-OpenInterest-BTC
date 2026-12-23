@@ -91,7 +91,7 @@ main { position: relative; overflow: hidden; background: var(--bg); transition: 
 .strata .hill.price, .scene .hill.price { fill: var(--s1); }
 .strata .hill.oi, .scene .hill.oi { fill: var(--s2); }
 .strata .hill.fund, .scene .hill.fund { fill: var(--s3); }
-.strata .ridge { fill: none; stroke: var(--line); stroke-width: 2.25; stroke-linejoin: round; }
+.strata .ridge { fill: none; stroke: var(--line); stroke-linejoin: round; stroke-linecap: round; }
 .strata .ridge.oi, .strata .ridge.fund { stroke-width: 1.5; stroke-opacity: .75; }
 .zero { stroke: var(--on3); stroke-width: 1.5; stroke-dasharray: 1 6; stroke-linecap: round; }
 .days line { stroke: var(--ink); stroke-opacity: .16; }
@@ -117,11 +117,11 @@ main { position: relative; overflow: hidden; background: var(--bg); transition: 
 /* La page de lecture */
 .notes { order: 4; background: var(--paper); color: var(--text); padding: 18px 14px calc(22px + env(safe-area-inset-bottom)); display: grid; gap: 20px; align-content: start; }
 .reason h3 { font-size: 17px; } .reason p { margin-top: 2px; text-wrap: pretty; }
-.three > div { display: grid; grid-template: 'k v' auto 's s' auto / 1fr auto; align-items: baseline; padding: 9px 0; border-top: 1.5px solid var(--rule); }
-.three > div:last-child { border-bottom: 1.5px solid var(--rule); }
-.three dt { grid-area: k; font-weight: 800; }
-.three .v { grid-area: v; font-size: 20px; line-height: 1.15; font-weight: 800; font-stretch: 84%; }
-.three .s { grid-area: s; font-size: 15px; line-height: 1.36; color: var(--soft); text-wrap: pretty; }
+.nums > div { display: grid; grid-template: 'k v' auto 's s' auto / 1fr auto; align-items: baseline; padding: 9px 0; border-top: 1.5px solid var(--rule); }
+.nums > div:last-child { border-bottom: 1.5px solid var(--rule); }
+.nums dt { grid-area: k; font-weight: 800; }
+.nums .v { grid-area: v; font-size: 20px; line-height: 1.15; font-weight: 800; font-stretch: 84%; }
+.nums .s { grid-area: s; font-size: 15px; line-height: 1.36; color: var(--soft); text-wrap: pretty; }
 .watch p { margin-top: 2px; text-wrap: pretty; }
 .split { height: 16px; margin: 8px 0 6px; background: var(--rule); border-radius: 99px; overflow: hidden; }
 .split i { display: block; height: 100%; background: var(--accent); transition: width .5s; }
@@ -165,6 +165,13 @@ main { position: relative; overflow: hidden; background: var(--bg); transition: 
 .pairs i { width: 42px; height: 42px; border-radius: 50%; border: 2.5px solid var(--ink); background: linear-gradient(90deg, var(--ink) 50%, transparent 0); animation: pop .35s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes pop { from { transform: scale(0); } }
 .dom ol { list-style: decimal; padding-left: 1.35em; margin-top: 6px; } .dom li { padding: 4px 0 4px 3px; } .dom li::marker { font-weight: 800; } .dom p { margin-top: 0 !important; }
+.twin { background: var(--sky); } .twin p { margin-top: 0 !important; } .twin > p b { font-size: 17px; }
+.duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 10px 0 12px; }
+.duo figure { display: flex; flex-direction: column; } .duo svg { display: block; width: 100%; margin-bottom: -1px; }
+.duo .h { fill: var(--s1); } .duo .r { fill: none; stroke: var(--line); stroke-linejoin: round; stroke-linecap: round; }
+.duo figcaption { flex: 1; padding: 4px 11px 12px; background: var(--s1); font-size: 14.5px; line-height: 1.32; text-wrap: pretty; } .duo b { display: block; font-weight: 800; font-stretch: 78%; font-size: 16px; line-height: 1.15; white-space: nowrap; }
+.ten { display: flex; gap: 3px; margin: 8px 0 7px; } .ten i { flex: 1; max-width: 14px; aspect-ratio: 1; border-radius: 50%; border: 1.75px solid currentColor; } .ten .on { background: currentColor; }
+.small { font-size: 13.5px; line-height: 1.38; }
 .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .btns button, .pick button { min-height: 44px; padding: 0 15px; border-radius: 99px; font-weight: 700; font-size: 15px; box-shadow: inset 0 0 0 1.5px currentColor; }
 .btns button:first-child { background: var(--ink); color: var(--s1); }
@@ -214,9 +221,9 @@ tbody th { font-weight: 800; }
 .words { display: grid; gap: 0 28px; }
 .words > div { padding: 10px 0; border-top: 1.5px solid var(--rule); }
 .words dt { font-weight: 800; } .words dd { text-wrap: pretty; }
-.health { margin-bottom: 18px; }
-.health li { padding: 8px 0; border-top: 1.5px solid var(--rule); display: flex; gap: 8px; align-items: center; }
-.health li::before { content: ''; width: 11px; height: 11px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--soft); } .health li[data-ok='1']::before { background: var(--accent); box-shadow: none; }
+.answers { margin-bottom: 18px; }
+.answers li { padding: 8px 0; border-top: 1.5px solid var(--rule); display: flex; gap: 8px; align-items: center; }
+.answers li::before { content: ''; width: 11px; height: 11px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--soft); } .answers li[data-ok='1']::before { background: var(--accent); box-shadow: none; }
 .guide section:last-child { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
 
 /* ---------- iPhone Duo déplié, à la verticale (et tablettes) ---------- */
@@ -231,7 +238,7 @@ tbody th { font-weight: 800; }
   .coin { display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; }
   .coin .left { display: flex; flex-direction: column; min-height: 0; }
   .coin .right { display: grid; grid-template: 'v t' auto 'w l' auto 'c n' auto 'f f' auto / 1fr 1fr; gap: 20px 28px; max-height: 372px; overflow-y: auto; overscroll-behavior: contain; padding: 20px 22px; background: var(--paper); color: var(--text); }
-  .notes { display: contents; } .verdict { grid-area: v; } .three { grid-area: t; } .watch { grid-area: w; } .liq { grid-area: l; } .crowd { grid-area: c; } .venues { grid-area: n; } .notes .fine { grid-area: f; } .reason { display: none; }
+  .notes { display: contents; } .verdict { grid-area: v; } .nums { grid-area: t; } .watch { grid-area: w; } .liq { grid-area: l; } .crowd { grid-area: c; } .venues { grid-area: n; } .notes .fine { grid-area: f; } .reason { display: none; }
   .strata { flex: 1 1 0; min-height: 0; height: auto !important; }
   .head { padding: 16px 22px 0; } .head h1 { font-size: 28px; } .px { font-size: 72px; } .ch { font-size: 30px; } .ch span { font-size: 15px; }
   .cap { padding: 8px 22px; } .cap h3 { font-size: 18px; } .cap output { font-size: 25px; } .cap p { font-size: 15px; }

@@ -1,12 +1,18 @@
 // Le paysage : trois collines qui partagent la même échelle de temps.
 // La crête de chaque colline est la courbe : le prix au fond, l'open interest devant, le funding au premier plan.
-import { valueAt, fundAt, readAt } from 'feeds';
+// Le trait du prix s'épaissit quand il y a beaucoup d'échanges, comme un pinceau sur lequel on appuie.
+import { valueAt, fundAt, readAt, pace } from 'feeds';
 import { moment, BOLT } from 'format';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (name, attrs = {}) => { const e = document.createElementNS(NS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const LAYERS = ['price', 'oi', 'fund'];
+
+// Épaisseurs possibles du trait du prix, et celle qui correspond à un rythme d'échanges (1 = comme d'habitude).
+const BRUSH = [1.5, 2, 2.6, 3.3, 4.1, 5, 6, 7.2];
+export const weight = pace => 2.6 * pace ** .62;
+const AROUND = { '24h': 45 * 60e3, '7j': 6 * 3600e3, '30j': 12 * 3600e3 };   // on lisse, sinon le trait tremble
 
 const range = pts => { let lo = Infinity, hi = -Infinity; for (const [, v] of pts) { if (v < lo) lo = v; if (v > hi) hi = v; } return [lo, hi]; };
 
@@ -17,7 +23,8 @@ export class Strata {
     const svg = this.svg = el('svg', { 'aria-hidden': 'true' });
     this.days = svg.appendChild(el('g', { class: 'days' }));
     this.p = {};
-    for (const l of LAYERS) this.p[l] = { hill: svg.appendChild(el('path', { class: 'hill ' + l })), ridge: svg.appendChild(el('path', { class: 'ridge ' + l })) };
+    for (const l of LAYERS) this.p[l] = { hill: svg.appendChild(el('path', { class: 'hill ' + l })), ridge: svg.appendChild(el(l === 'price' ? 'g' : 'path', { class: 'ridge ' + l })) };
+    this.brush = BRUSH.map(w => this.p.price.ridge.appendChild(el('path', { 'stroke-width': w })));
     this.zero = svg.appendChild(el('line', { class: 'zero' }));
     this.bolts = svg.appendChild(el('g', { class: 'bolts' }));
     this.halo = svg.appendChild(el('circle', { class: 'halo', r: 13 }));
@@ -55,6 +62,7 @@ export class Strata {
       return Array.from({ length: n }, (_, i) => y1 - pad - (valueAt(pts, time(i)) - lo) / d * (y1 - y0 - pad));
     };
     out.price = put(v.price, G.price, 0);
+    out.w = Array.from({ length: n }, (_, i) => i / (n - 1) * G.W > edge + 1 ? BRUSH[0] : v.vol ? weight(pace(v.vol, time(i), AROUND[v.key])) : 2.25);
     out.oi = v.oi ? put(v.oi, G.oi, 4) : null;
     if (v.fund) {
       const vals = v.fund.map(s => s.v), lo = Math.min(0, ...vals), hi = Math.max(.012, ...vals), [y0, y1] = G.fund;
@@ -81,7 +89,7 @@ export class Strata {
     const start = performance.now(), mix = (a, b, k) => a && b ? b.map((y, i) => a[i] + (y - a[i]) * k) : b;
     const go = t => {
       const x = Math.min(1, (t - start) / 520), k = 1 - (1 - x) ** 3;
-      this.paint(G, { n: to.n, price: mix(from.price, to.price, k), oi: mix(from.oi, to.oi, k), fund: mix(from.fund, to.fund, k), zero: from.zero == null ? to.zero : from.zero + (to.zero - from.zero) * k });
+      this.paint(G, { n: to.n, price: mix(from.price, to.price, k), w: mix(from.w, to.w, k), oi: mix(from.oi, to.oi, k), fund: mix(from.fund, to.fund, k), zero: from.zero == null ? to.zero : from.zero + (to.zero - from.zero) * k });
       if (x < 1) this.raf = requestAnimationFrame(go);
     };
     this.raf = requestAnimationFrame(go);
@@ -93,7 +101,7 @@ export class Strata {
     for (const l of LAYERS) {
       const { hill, ridge } = this.p[l], ys = s[l];
       const line = ys ? 'M' + ys.map((y, i) => x(i) + ' ' + y.toFixed(1)).join('L') : '';
-      ridge.setAttribute('d', line);
+      if (l === 'price') this.stroke(ys, s.w, x); else ridge.setAttribute('d', line);
       const flat = l === 'price' ? G.price[1] : G[l][1] - 4;
       hill.setAttribute('d', (line || `M0 ${flat}L${G.W} ${flat}`) + `L${G.W} ${G.H}L0 ${G.H}Z`);
     }
@@ -101,11 +109,24 @@ export class Strata {
     this.zero.setAttribute('visibility', z ? 'visible' : 'hidden');
     if (z) for (const [k, val] of Object.entries({ x1: 0, x2: G.W, y1: s.zero, y2: s.zero })) this.zero.setAttribute(k, val);
     for (const c of [this.sun, this.halo]) { c.setAttribute('cx', this.edge(G)); c.setAttribute('cy', s.price.at(-1)); }
+    const put = [];                                           // deux éclairs trop proches se chevauchent : on garde le plus gros
     [...this.bolts.children].forEach((g, i) => {
       const px = Math.max(14, Math.min(this.edge(G) - 24, (this.v.bolts[i].t - this.v.t0) / (this.v.t1 - this.v.t0) * this.edge(G))), k = px / G.W * (s.n - 1), a = Math.floor(k), y = s.price[a] + (s.price[Math.min(s.n - 1, a + 1)] - s.price[a]) * (k - a);
-      g.setAttribute('transform', `translate(${px.toFixed(1)} ${Math.max(12, y - 17).toFixed(1)})`);
+      const hide = put.some(q => Math.abs(q - px) < 26); if (!hide) put.push(px);
+      g.setAttribute('visibility', hide ? 'hidden' : 'inherit');
+      g.setAttribute('transform', `translate(${px.toFixed(1)} ${Math.max(12, y - 15 - s.w[a] / 2).toFixed(1)})`);
     });
     if (this.z) { this.z.setAttribute('visibility', z ? 'visible' : 'hidden'); this.z.setAttribute('y', z ? s.zero - 6 : 0); }
+  }
+
+  // Le trait du prix : des segments rangés par épaisseur, avec des bouts ronds pour qu'on ne voie pas les raccords.
+  stroke(ys, w, x) {
+    const d = BRUSH.map(() => ''); let last = -1;
+    for (let i = 1; i < ys.length; i++) {
+      const want = (w[i - 1] + w[i]) / 2, k = BRUSH.reduce((a, b, j) => Math.abs(b - want) < Math.abs(BRUSH[a] - want) ? j : a, 0);
+      d[k] += (k === last ? '' : `M${x(i - 1)} ${ys[i - 1].toFixed(1)}`) + `L${x(i)} ${ys[i].toFixed(1)}`; last = k;
+    }
+    this.brush.forEach((p, i) => p.setAttribute('d', d[i]));
   }
 
   ticks(G) {

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Crypto en clair</title>
-<meta name="description" content="Le prix, l’open interest et le funding rate de 12 grandes cryptos, en direct, traduits en phrases simples.">
+<meta name="description" content="Le prix, l’open interest, le funding rate et le volume de 12 grandes cryptos, en direct, traduits en phrases simples.">
 <meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,19 +19,19 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preload" href="fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=4">
+<link rel="stylesheet" href="css/style.css?v=5">
 <!-- Après une modification, augmenter tous les v= de cette page : les téléphones prennent alors la nouvelle version. -->
 <script type="importmap">
 { "imports": {
-  "config": "./js/config.js?v=4",
-  "translate": "./js/translate.js?v=4",
-  "feeds": "./js/feeds.js?v=4",
-  "strata": "./js/strata.js?v=4",
-  "guide": "./js/guide.js?v=4",
-  "format": "./js/format.js?v=4"
+  "config": "./js/config.js?v=5",
+  "translate": "./js/translate.js?v=5",
+  "feeds": "./js/feeds.js?v=5",
+  "strata": "./js/strata.js?v=5",
+  "guide": "./js/guide.js?v=5",
+  "format": "./js/format.js?v=5"
 } }
 </script>
-<script type="module" src="js/app.js?v=4"></script>
+<script type="module" src="js/app.js?v=5"></script>
 </head>
 <body>
 <div id="app" data-view="tout">
@@ -80,10 +80,11 @@
         </div>
         <div class="notes">
           <div class="reason"><h3></h3><p></p></div>
-          <dl class="three">
+          <dl class="nums">
             <div><dt>Prix</dt><dd class="v"></dd><dd class="s"></dd></div>
             <div><dt>Open interest</dt><dd class="v"></dd><dd class="s"></dd></div>
             <div><dt>Funding rate</dt><dd class="v"></dd><dd class="s"></dd></div>
+            <div hidden><dt>Volume</dt><dd class="v"></dd><dd class="s"></dd></div>
           </dl>
           <div class="watch"><h3>À surveiller</h3><p></p></div>
           <div class="liq" hidden><h3>Paris fermés de force</h3><p class="l-say"></p><div class="bars" aria-hidden="true"></div><p class="l-src"></p></div>

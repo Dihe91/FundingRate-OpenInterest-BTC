@@ -10,6 +10,7 @@ export const big = v => v == null ? '…' : v >= 1e9 ? nb(v / 1e9, 1) + S + 'Md$
 export const money = v => v >= 1e6 ? big(v) : nb(Math.round(v / 100) * 100, 0) + S + '$';
 export const dollars = v => nb(v, 2) + S + '$';
 export const whole = v => nb(v, 0);
+export const times = v => nb(v, 1);
 export const limit = v => nb(v, v < 10 && Math.abs(v - Math.round(v)) > .05 ? 1 : 0) + S + '%';
 export const hour = t => { const d = new Date(t); return d.getHours() + S + 'h' + S + String(d.getMinutes()).padStart(2, '0'); };
 export const moment = (t, short) => new Intl.DateTimeFormat('fr-FR', short ? { weekday: 'long' } : { weekday: 'long', day: 'numeric', month: 'long' }).format(t) + (short ? ' ' + hour(t) : ', ' + new Date(t).getHours() + S + 'h');

@@ -1,5 +1,5 @@
 import { COINS, BY, WINDOWS } from 'config';
-import { state, onChange, load, loadAll, refreshNow, refreshDetails, refreshMood, start, stop, restore, view, venuesFunding, VENUES } from 'feeds';
+import { state, onChange, load, loadAll, refreshNow, refreshDetails, refreshFlow, refreshMood, start, stop, restore, view, venuesFunding, VENUES } from 'feeds';
 import { market, rentPerDay, often } from 'translate';
 import { Strata, hillPath } from 'strata';
 import * as f from 'format';
@@ -134,7 +134,7 @@ function steady(v) {
   if (!m || m.now === now) { memo.set(id, { now, say: s }); return s; }
   if (m.next !== now) { m.next = now; m.t = t; }
   const jump = s.health.key !== m.say.health.key && s.p !== m.say.p || ['p', 'o', 'g'].some(k => m.say[k] === null || s[k] === null || Math.abs(s[k] - m.say[k]) >= 2);
-  if (!jump && t - m.t < 8000) return m.say;
+  if (!jump && t - m.t < 8000) return { ...m.say, volume: s.volume };
   memo.set(id, { now, say: s }); return s;
 }
 
@@ -207,11 +207,16 @@ function paintCoin() {
   put($('output', oi), f.big(oiUsd)); html($('p', oi), `<b>${s.o === null ? '' : f.pct(r.dOi)}</b> <span>${s.oi}</span>`);
   put($('output', fu), f.fund(r.funding)); html($('p', fu), `<span>${s.funding}</span>`);
 
-  const [a, b, d] = $$('.three > div', page);
+  const [a, b, d, e] = $$('.nums > div', page), vol = r.volume;
   put($('.v', a), f.pct(r.dPrice)); put($('.s', a), s.price);
   put($('.v', b), s.o === null ? '…' : f.pct(r.dOi)); put($('.s', b), s.oi + (oiUsd ? ` ${f.big(oiUsd)} sur la table.` : ''));
   put($('.v', d), f.fund(r.funding));
   put($('.s', d), s.funding + (rent == null ? '' : rent < .005 ? '' : ` Pour 1\u00a0000\u00a0$ misés à la ${r.funding >= 0 ? 'hausse' : 'baisse'}, ${f.dollars(rent)} par jour.`));
+  e.hidden = !vol;
+  if (vol) {
+    put($('.v', e), f.big(vol.usd));
+    put($('.s', e), `Échangés ${past ? 'jusque-là' : f.fr(w.since)}${vol.usual ? `, contre ${f.big(vol.usual)} d’habitude` : ''}. ${s.volume ? s.volume + ' ' : ''}Plus le trait du prix est épais, plus ça s’échange.`);
+  }
   put($('.watch p', page), s.watch);
 
   const q = r.liqSum, liq = $('.liq', page); liq.hidden = !q;
@@ -238,7 +243,7 @@ function paintCoin() {
   }
   const from = v.oiVenues.map(x => VENUES[x]).join(' et ');
   const hp = state.coins[ui.coin].hist[ui.key];
-  put($('.src', page), `${state.savedAt ? status() + ' ' : ''}Prix et funding\u00a0: ${VENUES[hp.priceFrom]}.${from ? ` Open interest\u00a0: ${from}.` : ''}`);
+  put($('.src', page), `${state.savedAt ? status() + ' ' : ''}Prix, volume et funding\u00a0: ${VENUES[hp.priceFrom]}.${from ? ` Open interest\u00a0: ${from}.` : ''}`);
 }
 
 document.addEventListener('click', e => { if (e.target.closest('.again')) { ui.failed = false; paint(); refresh(); } });
@@ -249,7 +254,7 @@ let dirty = false;
 onChange(() => { dirty = true; });
 setInterval(() => { if (dirty && !document.hidden && !ui.scrub) { dirty = false; paint(false); } }, 1000);
 
-async function details(sym) { refreshNow(sym); refreshDetails(sym); }
+async function details(sym) { refreshNow(sym); refreshDetails(sym); refreshFlow(sym, ui.key); }
 async function refresh() {
   const ok = await loadAll(ui.key, ui.page === 'tout' ? 'BTC' : ui.coin);
   ui.failed = !ok;

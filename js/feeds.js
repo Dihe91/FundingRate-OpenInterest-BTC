@@ -1,5 +1,5 @@
 // Les données : le téléphone interroge directement les bourses, sans compte ni clé.
-// Prix et funding : Binance. Open interest : Binance + Bybit. Liquidations : Gate. Si une bourse ne répond pas, une autre prend le relais.
+// Prix, volume et funding : Binance. Open interest : Binance + Bybit. Liquidations : Gate. Si une bourse ne répond pas, une autre prend le relais.
 import { COINS, WINDOWS } from 'config';
 import { translate } from 'translate';
 
@@ -9,7 +9,7 @@ const num = v => { const n = typeof v === 'string' ? parseFloat(v) : v; return N
 export const VENUES = { binance: 'Binance', bybit: 'Bybit', okx: 'OKX', hyperliquid: 'Hyperliquid', gate: 'Gate' };
 
 export const state = {
-  coins: Object.fromEntries(COINS.map(c => [c.s, { price: null, funding: {}, oiNow: {}, longShare: null, lastLiq: null, hist: {} }])),
+  coins: Object.fromEntries(COINS.map(c => [c.s, { price: null, funding: {}, oiNow: {}, longShare: null, lastLiq: null, usual: null, hist: {} }])),
   mood: null,          // indice peur / avidité, 0 à 100
   live: null,          // bourse qui envoie le prix en ce moment
   lastTick: 0,
@@ -49,31 +49,32 @@ function ask(venue, url, body) {
 const HL = 'https://api.hyperliquid.xyz/info';
 const list = v => { if (!Array.isArray(v) || !v.length) throw new Error('réponse vide'); return v; };
 
-// Bougies [début, ouverture, clôture], de la plus ancienne à la plus récente, transformées en points [heure, prix].
+// Bougies [début, ouverture, clôture, dollars échangés], de la plus ancienne à la plus récente. Leurs prix deviennent des points [heure, prix].
 const toPoints = (rows, stepMs) => {
   const now = Date.now(), out = [[rows[0][0], rows[0][1]]];
   for (const [t, , c] of rows) out.push([Math.min(t + stepMs, now), c]);
   return out.filter(p => p[1] > 0);
 };
+const toBars = (rows, stepMs) => rows.map(([a, , , usd]) => [a, Math.min(a + stepMs, Date.now()), usd || 0]);   // [début, fin, dollars échangés]
 const single = r => num(r.singleOpenInterest) ?? (num(r.openInterest) === null ? null : num(r.openInterest) / 2); // Bybit compte les deux côtés
 
 const API = {
   binance: {
-    price: async (s, w) => toPoints(list(await ask('binance', `https://fapi.binance.com/fapi/v1/klines?symbol=${s}USDT&interval=${w.binance}&limit=${w.n}`)).map(k => [k[0], num(k[1]), num(k[4])]), w.step),
+    candles: async (s, w) => list(await ask('binance', `https://fapi.binance.com/fapi/v1/klines?symbol=${s}USDT&interval=${w.binance}&limit=${w.n}`)).map(k => [k[0], num(k[1]), num(k[4]), num(k[7])]),
     oi: async (s, w) => list(await ask('binance', `https://fapi.binance.com/futures/data/openInterestHist?symbol=${s}USDT&period=${w.binance}&limit=${w.n}`)).map(r => [num(r.timestamp), num(r.sumOpenInterest)]),
     fund: async (s, w) => list(await ask('binance', `https://fapi.binance.com/fapi/v1/fundingRate?symbol=${s}USDT&limit=${w.fund}`)).map(r => [num(r.fundingTime), num(r.fundingRate)]),
   },
   bybit: {
-    price: async (s, w) => toPoints(list((await ask('bybit', `https://api.bybit.com/v5/market/kline?category=linear&symbol=${s}USDT&interval=${w.bybit[0]}&limit=${w.n}`)).result.list).map(k => [num(k[0]), num(k[1]), num(k[4])]).reverse(), w.step),
+    candles: async (s, w) => list((await ask('bybit', `https://api.bybit.com/v5/market/kline?category=linear&symbol=${s}USDT&interval=${w.bybit[0]}&limit=${w.n}`)).result.list).map(k => [num(k[0]), num(k[1]), num(k[4]), num(k[6])]).reverse(),
     oi: async (s, w) => list((await ask('bybit', `https://api.bybit.com/v5/market/open-interest?category=linear&symbol=${s}USDT&intervalTime=${w.bybit[1]}&limit=${Math.min(w.n, 200)}`)).result.list).map(r => [num(r.timestamp), single(r)]).reverse(),
     fund: async (s, w) => list((await ask('bybit', `https://api.bybit.com/v5/market/funding/history?category=linear&symbol=${s}USDT&limit=${w.fund}`)).result.list).map(r => [num(r.fundingRateTimestamp), num(r.fundingRate)]).reverse(),
   },
   okx: {
-    price: async (s, w) => toPoints(list((await ask('okx', `https://www.okx.com/api/v5/market/candles?instId=${s}-USDT-SWAP&bar=${w.okx}&limit=${w.n}`)).data).map(k => [num(k[0]), num(k[1]), num(k[4])]).reverse(), w.step),
+    candles: async (s, w) => list((await ask('okx', `https://www.okx.com/api/v5/market/candles?instId=${s}-USDT-SWAP&bar=${w.okx}&limit=${w.n}`)).data).map(k => [num(k[0]), num(k[1]), num(k[4]), num(k[7])]).reverse(),
     fund: async (s, w) => list((await ask('okx', `https://www.okx.com/api/v5/public/funding-rate-history?instId=${s}-USDT-SWAP&limit=${Math.min(w.fund, 100)}`)).data).map(r => [num(r.fundingTime), num(r.realizedRate) ?? num(r.fundingRate)]).reverse(),
   },
   hyperliquid: {
-    price: async (s, w) => toPoints(list(await ask('hyperliquid', HL, { type: 'candleSnapshot', req: { coin: s, interval: w.hl, startTime: Date.now() - w.hours * H - w.step, endTime: Date.now() } })).map(k => [k.t, num(k.o), num(k.c)]), w.step),
+    candles: async (s, w) => list(await ask('hyperliquid', HL, { type: 'candleSnapshot', req: { coin: s, interval: w.hl, startTime: Date.now() - w.hours * H - w.step, endTime: Date.now() } })).map(k => [k.t, num(k.o), num(k.c), num(k.v) * num(k.c)]),
     fund: async (s, w) => {
       const start = Date.now() - w.hours * H - H, page = t => ask('hyperliquid', HL, { type: 'fundingHistory', coin: s, startTime: Math.floor(t) });
       const a = list(await page(start)), b = a.length >= 500 ? await page(a.at(-1).time + 1) : [];
@@ -83,10 +84,10 @@ const API = {
 };
 
 // Liquidations : les barres de la période, et ce qu'on voit d'habitude en une journée. Rangées : [début, acheteurs fermés en $, vendeurs fermés en $].
+const closed = async (s, interval, limit) => list(await ask('gate', `https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=${s}_USDT&interval=${interval}&limit=${limit}`))
+  .map(r => [num(r.time) * 1000, num(r.long_liq_usd) || 0, num(r.short_liq_usd) || 0]);
 async function liquidations(s, [every, n, , days, skip]) {
-  const get = async (interval, limit) => list(await ask('gate', `https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=${s}_USDT&interval=${interval}&limit=${limit}`))
-    .map(r => [num(r.time) * 1000, num(r.long_liq_usd) || 0, num(r.short_liq_usd) || 0]);
-  const [bars, daily] = every === '1d' ? await get('1d', days).then(d => [d.slice(-n), d]) : await Promise.all([get(every, n), get('1d', days)]);
+  const [bars, daily] = every === '1d' ? await closed(s, '1d', days).then(d => [d.slice(-n), d]) : await Promise.all([closed(s, every, n), closed(s, '1d', days)]);
   const past = daily.slice(0, -skip);
   return { bars, perDay: past.length >= 3 ? past.reduce((t, r) => t + r[1] + r[2], 0) / past.length : null };
 }
@@ -100,30 +101,47 @@ const first = async (kind, order, s, w) => {
 // ---------- Historique ----------
 
 const loading = new Map();
-const FRESH = 5 * 60e3;
+const FRESH = 5 * 60e3, ORDER = ['binance', 'bybit', 'okx', 'hyperliquid'];
+
+// Ce qui s'échange d'habitude en une journée : la moyenne des semaines d'avant, sans les jours les plus extrêmes.
+// Une seule demande de bougies d'un jour sert aux trois durées.
+const DAYS = { step: 24 * H, n: 116, hours: 115 * 24, binance: '1d', bybit: ['D'], okx: '1Dutc', hl: '1d' };
+async function usualVolume(sym) {
+  const c = state.coins[sym];
+  if (c.usual && Date.now() - c.usual.at < (c.usual.venue === 'binance' ? 6 * H : FRESH)) return;
+  const { venue, rows } = await first('candles', ORDER, sym, DAYS);
+  const typical = ([skip, days]) => {
+    const d = rows.slice(0, -skip).slice(-days).map(r => r[3]).filter(v => v > 0).sort((a, b) => a - b), cut = Math.round(d.length / 10), kept = d.slice(cut, d.length - cut);
+    return d.length >= 14 ? kept.reduce((a, b) => a + b, 0) / kept.length : null;
+  };
+  c.usual = { at: Date.now(), venue, day: Object.fromEntries(Object.entries(WINDOWS).map(([k, w]) => [k, typical(w.vol)])) };
+}
 
 export function load(sym, key, force) {
   const c = state.coins[sym], w = WINDOWS[key], id = sym + key;
   if (!force && c.hist[key]?.at > Date.now() - FRESH) return Promise.resolve();
   if (loading.has(id)) return loading.get(id);
   const job = Promise.allSettled([
-    first('price', ['binance', 'bybit', 'okx', 'hyperliquid'], sym, w),
+    first('candles', ORDER, sym, w),
     API.binance.oi(sym, w), API.bybit.oi(sym, w),
-    first('fund', ['binance', 'bybit', 'okx', 'hyperliquid'], sym, w),
+    first('fund', ORDER, sym, w),
     liquidations(sym, w.liq),
-  ]).then(([price, oiA, oiB, fund, liq]) => {
+    usualVolume(sym),
+  ]).then(([candles, oiA, oiB, fund, liq]) => {
     const old = c.hist[key] || {}, val = r => r.status === 'fulfilled' ? r.value : null;
-    if (!val(price) && !old.price) throw new Error('aucune bourse ne répond');
+    const got = val(candles), price = got && toPoints(got.rows, w.step);
+    if (!got && !old.price) throw new Error('aucune bourse ne répond');
     const good = rows => rows && rows.filter(p => p[1] > 0);
     c.hist[key] = {
       at: Date.now(),
-      price: val(price)?.rows || old.price, priceFrom: val(price)?.venue || old.priceFrom,
+      price: price || old.price, priceFrom: got?.venue || old.priceFrom,
+      vol: got ? toBars(got.rows, w.step) : old.vol || null,
       oi: { binance: good(val(oiA)) || old.oi?.binance || null, bybit: good(val(oiB)) || old.oi?.bybit || null },
       fund: val(fund)?.rows || old.fund || null, fundFrom: val(fund)?.venue || old.fundFrom,
       liq: val(liq) || old.liq || null,
     };
-    if (val(price)) { state.savedAt = 0; c.price ??= val(price).rows.at(-1)[1]; }
-    if (c.price === null || (!state.live && val(price))) c.price = c.hist[key].price.at(-1)[1];
+    if (price) { state.savedAt = 0; c.price ??= price.at(-1)[1]; }
+    if (c.price === null || (!state.live && price)) c.price = c.hist[key].price.at(-1)[1];
     emit(sym);
   }).finally(() => loading.delete(id));
   loading.set(id, job);
@@ -169,6 +187,18 @@ export async function refreshDetails(sym) {
       .then(r => { c.longShare = { v: num(list(r).at(-1).longAccount) * 100, venue: 'binance' }; })
       .catch(() => ask('bybit', `https://api.bybit.com/v5/market/account-ratio?category=linear&symbol=${sym}USDT&period=5min&limit=1`)
         .then(r => { c.longShare = { v: num(list(r.result.list)[0].buyRatio) * 100, venue: 'bybit' }; })),
+  ]);
+  emit(sym);
+}
+
+// Les dernières barres de volume et de liquidations, pour que le verdict suive un mouvement brusque.
+export async function refreshFlow(sym, key) {
+  const h = state.coins[sym].hist[key], w = WINDOWS[key];
+  const join = (old, last) => [...old.filter(b => b[0] < last[0][0]), ...last];
+  if (!h) return;
+  await Promise.allSettled([
+    h.vol && API[h.priceFrom].candles(sym, { ...w, n: 3, hours: 3 * w.step / H }).then(rows => { h.vol = join(h.vol, toBars(rows, w.step)); }),
+    h.liq && closed(sym, w.liq[0], 2).then(rows => { h.liq = { ...h.liq, bars: join(h.liq.bars, rows) }; }),
   ]);
   emit(sym);
 }
@@ -298,6 +328,7 @@ export function view(sym, key) {
     if (fund.length) fund[0].a = Math.min(fund[0].a, t0);
   } else if (fnow) fund = [{ a: t0, b: now, v: fnow.pct }];
   const v = { sym, key, t0, t1: now, price, oi, oiVenues: sum?.venues || [], fund, fnow, liq: h.liq && { ...h.liq, step: w.liq[2], bars: h.liq.bars.filter(b => b[0] + w.liq[2] / 2 > t0) } };
+  v.vol = h.vol && { bars: h.vol.filter(b => b[1] > t0), perDay: c.usual?.venue === h.priceFrom ? c.usual.day[key] : null };
   v.bolts = peaks(v.liq);
   return Object.assign(v, readAt(v, now));
 }
@@ -319,12 +350,29 @@ function liqAt(liq, t0, t, live) {
   return { long, short, usd, side: share >= .6 ? 1 : share <= .4 ? -1 : 0, ratio: liq.perDay && t - t0 > 3 * H ? usd / (liq.perDay * days) : null };
 }
 
+// Ce qui s'est échangé jusqu'à l'heure t, et ce qui s'échange d'habitude pendant la même durée.
+// Avant douze heures on ne compare pas : l'heure de la journée compte trop.
+function volAt(vol, t0, t) {
+  if (!vol) return null;
+  const usd = vol.bars.reduce((s, [a, b, v]) => s + v * Math.max(0, Math.min(b, t) - Math.max(a, t0)) / (b - a || 1), 0);
+  const usual = vol.perDay && t - t0 >= 12 * H ? vol.perDay * (t - t0) / (24 * H) : null;
+  return { usd, usual, ratio: usual ? usd / usual : null };
+}
+
+// Le rythme des échanges autour de l'heure t, comparé à d'habitude (1 = comme d'habitude). Il donne l'épaisseur du trait du prix.
+export function pace(vol, t, around) {
+  let usd = 0, ms = 0, all = 0, span = 0;
+  for (const [a, b, v] of vol.bars) { if (b > t - around && a < t + around) { usd += v; ms += b - a; } all += v; span += b - a; }
+  const usual = vol.perDay ? vol.perDay / (24 * H) : all / span;
+  return ms && usual ? usd / ms / usual : 1;
+}
+
 // La lecture entre le bord gauche du graphique et l'heure t.
 export function readAt(v, t) {
   const pct = pts => pts ? (valueAt(pts, t) / pts[0][1] - 1) * 100 : null;
   const live = t >= v.t1, hours = Math.max(1, (t - v.t0) / H);
-  const r = { at: t, value: valueAt(v.price, t), dPrice: pct(v.price), oiValue: v.oi ? valueAt(v.oi, t) : null, dOi: pct(v.oi), funding: live && v.fnow ? v.fnow.pct : fundAt(v.fund, t), liqSum: liqAt(v.liq, v.t0, t, live) };
-  r.say = translate({ sym: v.sym, hours, dPrice: r.dPrice, dOi: r.dOi, funding: r.funding, liq: r.liqSum?.ratio != null ? r.liqSum : null });
+  const r = { at: t, value: valueAt(v.price, t), dPrice: pct(v.price), oiValue: v.oi ? valueAt(v.oi, t) : null, dOi: pct(v.oi), funding: live && v.fnow ? v.fnow.pct : fundAt(v.fund, t), liqSum: liqAt(v.liq, v.t0, t, live), volume: volAt(v.vol, v.t0, t) };
+  r.say = translate({ sym: v.sym, hours, dPrice: r.dPrice, dOi: r.dOi, funding: r.funding, volume: r.volume?.ratio, liq: r.liqSum?.ratio != null ? r.liqSum : null });
   return r;
 }
 
@@ -334,7 +382,7 @@ const KEEP = 'crypto-en-clair-1';
 function save(key) {
   try {
     const coins = {};
-    for (const { s } of COINS) { const h = state.coins[s].hist[key]; if (h) coins[s] = { h, p: state.coins[s].price, f: state.coins[s].funding }; }
+    for (const { s } of COINS) { const h = state.coins[s].hist[key]; if (h) coins[s] = { h, p: state.coins[s].price, f: state.coins[s].funding, u: state.coins[s].usual }; }
     localStorage.setItem(KEEP, JSON.stringify({ at: Date.now(), key, coins }));
   } catch { /* mémoire pleine ou refusée */ }
 }
@@ -342,7 +390,7 @@ export function restore() {
   try {
     const d = JSON.parse(localStorage.getItem(KEEP));
     if (!d || Date.now() - d.at > 24 * H || !WINDOWS[d.key]) return null;
-    for (const [s, v] of Object.entries(d.coins)) if (state.coins[s]) { state.coins[s].hist[d.key] = { ...v.h, at: 0 }; state.coins[s].price = v.p; state.coins[s].funding = v.f || {}; }
+    for (const [s, v] of Object.entries(d.coins)) if (state.coins[s]) { state.coins[s].hist[d.key] = { ...v.h, at: 0 }; state.coins[s].price = v.p; state.coins[s].funding = v.f || {}; state.coins[s].usual = v.u || null; }
     state.savedAt = d.at;
     return d.key;
   } catch { return null; }

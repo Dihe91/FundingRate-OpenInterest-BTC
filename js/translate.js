@@ -1,4 +1,4 @@
-// Le traducteur : trois chiffres en entrée, des phrases simples en sortie.
+// Le traducteur : des chiffres en entrée, des phrases simples en sortie.
 // La page en direct et le simulateur de la page « Comprendre » utilisent exactement ce fichier.
 
 import { fr } from 'format';
@@ -13,6 +13,10 @@ const BASE = {
 // Funding ramené à 8 heures, en %.
 export const FUNDING = { veryLow: -0.02, low: -0.002, high: 0.015, veryHigh: 0.04 };
 
+// Volume comparé à d'habitude (1 = comme d'habitude) : peu de monde sous le premier, beaucoup à partir du second.
+// Essayé sur les vraies journées de 2018 à mai 2026 : une hausse sur dix se fait avec peu de monde, près d'un grand mouvement sur deux avec beaucoup.
+export const VOLUME = { thin: .6, busy: 1.5 };
+
 // Un prix bouge plus en 30 jours qu'en une journée : le seuil suit la racine carrée de la durée.
 export function limits(sym, hours) {
   const k = Math.sqrt(Math.max(hours, 1) / 24);
@@ -23,12 +27,13 @@ export function limits(sym, hours) {
 const step = (v, [flat, strong]) =>
   v == null || !isFinite(v) ? null : Math.abs(v) < flat ? 0 : Math.sign(v) * (Math.abs(v) >= strong ? 2 : 1);
 
-export function levels({ sym, hours, dPrice, dOi, funding }) {
+export function levels({ sym, hours, dPrice, dOi, funding, volume }) {
   const L = limits(sym, hours);
   const g = funding == null || !isFinite(funding) ? null
     : funding >= FUNDING.veryHigh ? 2 : funding >= FUNDING.high ? 1
     : funding <= FUNDING.veryLow ? -2 : funding <= FUNDING.low ? -1 : 0;
-  return { p: step(dPrice, L.price), o: step(dOi, L.oi), g };
+  const v = volume == null || !isFinite(volume) ? null : volume >= VOLUME.busy ? 1 : volume < VOLUME.thin ? -1 : 0;
+  return { p: step(dPrice, L.price), o: step(dOi, L.oi), g, v };
 }
 
 const PRICE = { 2: 'Il monte fort.', 1: 'Il monte.', 0: 'Il bouge peu.', '-1': 'Il baisse.', '-2': 'Il baisse fort.' };
@@ -41,6 +46,7 @@ const FUND = {
   0: 'Niveau normal, les deux camps s’équilibrent.',
   '-1': 'Ce sont les vendeurs qui paient, un peu.', '-2': 'Les vendeurs paient cher pour garder leurs paris.',
 };
+const VOL = { 1: 'Beaucoup de monde participe.', 0: 'Rien d’inhabituel.', '-1': 'Peu de monde participe.' };
 
 // Prix (signe) puis open interest (signe) : titre, titre si le mouvement est fort, explication, version courte.
 const CASES = {
@@ -68,10 +74,11 @@ const NO_OI = {
   0:    ['Le prix bouge peu', 'Le prix bouge peu', 'Le prix bouge peu'],
 };
 
-function watch(p, o, g) {
-  if (g === 2) return 'Le funding. S’il redescend vers 0,01 % sans nouvelle chute du prix, le risque se dégonfle.';
+function watch(p, o, g, v) {
+  if (g === 2) return `Le funding. S’il redescend vers 0,01 % sans ${p < 0 ? 'nouvelle ' : ''}chute du prix, le risque se dégonfle.`;
   if (g === -2) return 'Le funding. S’il remonte vers zéro sans envolée du prix, la pression retombe.';
   if (o === null) return 'Dès que l’open interest revient, le site pourra dire si de l’argent frais arrive.';
+  if (v === -1 && o >= 0 && p !== 0) return p > 0 ? 'Le volume. S’il augmente avec le prix, la hausse devient plus solide.' : 'Le volume. S’il augmente, c’est que de plus en plus de monde vend.';
   if (p > 0 && o > 0) return (g === 1 ? 'Les acheteurs commencent à payer plus cher. ' : '') + 'Tant que les paris augmentent avec le prix, la hausse garde son soutien.';
   if (p > 0 && o === 0) return 'L’arrivée de nouveaux paris. Elle donnerait de la vitesse à la hausse, mais aussi plus de risque.';
   if (p > 0) return 'Est-ce que les paris reviennent ? Sans eux, la hausse manque de soutien.';
@@ -96,7 +103,8 @@ export const HEALTH = {
 };
 
 // liq : { ratio (1 = comme d'habitude), side (1 : surtout des vendeurs fermés de force, -1 : surtout des acheteurs) } ou null
-function health(p, o, g, liq) {
+// v : -1 (peu d'échanges), 0 (comme d'habitude), 1 (beaucoup) ou null
+function health(p, o, g, liq, v) {
   const up = p > 0, hot = Math.abs(g) === 2 || (Math.abs(g) === 1 && o === 2), wave = liq ? ' ni vague de liquidations' : '';
   const out = (key, reason) => ({ key, ...HEALTH[key], reason: fr(reason) });
   if (hot) {
@@ -112,15 +120,18 @@ function health(p, o, g, liq) {
   }
   if (o === null) return out('doute', 'L’open interest manque pour l’instant, impossible de trancher.');
   if (o < 0) return out('doute', up ? 'Le prix monte pendant que des paris se ferment. Il faut voir si de l’argent frais prend le relais.' : 'Le prix baisse pendant que des paris se ferment. Il faut voir si les départs s’arrêtent.');
-  if (!up) return out('sain', `Pas d’excès de levier${wave}. C’est une baisse ordinaire.`);
-  return out('sain', o > 0 ? `De nouveaux paris arrivent, sans excès de levier${wave}.` : `Pas d’excès de levier${wave}. Ce sont plutôt de vrais achats.`);
+  if (v === -1) return out('doute', up ? 'Le prix monte, mais il y a peu d’échanges. Une hausse avec si peu de monde retombe plus souvent.' : 'Le prix baisse, mais il y a peu d’échanges. Il faut voir si d’autres vendeurs suivent.');
+  const many = v === 1;
+  if (!up) return out('sain', `Pas d’excès de levier${wave}` + (many ? '. La baisse est bien réelle : beaucoup de monde y participe.' : '. C’est une baisse ordinaire.'));
+  return out('sain', o > 0 ? `De nouveaux paris arrivent, sans excès de levier${wave}.` + (many ? ' Beaucoup de monde participe.' : '')
+    : `Pas d’excès de levier${wave}` + (many ? ', et beaucoup de monde participe' : '') + '. Ce sont plutôt de vrais achats.');
 }
 
 // « 4 fois plus que d'habitude »
 export const often = r => r == null ? '' : r >= FORCED ? `${Math.round(r)} fois plus que d’habitude` : r >= 1.5 ? 'plus que d’habitude' : r >= .6 ? 'comme d’habitude' : 'moins que d’habitude';
 
-// Traduit des niveaux déjà classés (p, o, g valent -2, -1, 0, 1, 2 ou null).
-export function phrase({ p, o, g, liq = null }) {
+// Traduit des niveaux déjà classés (p, o, g valent -2, -1, 0, 1, 2 ou null ; v vaut -1, 0, 1 ou null).
+export function phrase({ p, o, g, v = null, liq = null }) {
   if (p === null) return null;
   const sp = Math.sign(p), strong = Math.abs(p) === 2;
   let title, why, short;
@@ -132,10 +143,12 @@ export function phrase({ p, o, g, liq = null }) {
     const c = CASES[sp + ',' + Math.sign(o)];
     title = strong ? c[1] : c[0]; why = c[2]; short = c[3];
   }
+  const verdict = health(p, o, g, liq, v);
+  if (verdict.key === 'doute' && v === -1 && o !== null && o >= 0) short = 'Peu de monde';
   return {
-    p, o, g, title, why: fr(why), short,
-    price: PRICE[p], oi: o === null ? 'Donnée indisponible pour l’instant.' : OI[o], funding: g === null ? 'Donnée indisponible pour l’instant.' : FUND[g],
-    watch: fr(watch(p, o, g)), health: health(p, o, g, liq),
+    p, o, g, v, title, why: fr(why), short,
+    price: PRICE[p], oi: o === null ? 'Donnée indisponible pour l’instant.' : OI[o], funding: g === null ? 'Donnée indisponible pour l’instant.' : FUND[g], volume: v === null ? '' : VOL[v],
+    watch: fr(watch(p, o, g, v)), health: verdict,
   };
 }
 
