@@ -1,7 +1,7 @@
 // Le paysage : trois collines qui partagent la même échelle de temps.
 // La crête de chaque colline est la courbe : le prix au fond, l'open interest devant, le funding au premier plan.
 import { valueAt, fundAt, readAt } from 'feeds';
-import { moment } from 'format';
+import { moment, BOLT } from 'format';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (name, attrs = {}) => { const e = document.createElementNS(NS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
@@ -19,6 +19,7 @@ export class Strata {
     this.p = {};
     for (const l of LAYERS) this.p[l] = { hill: svg.appendChild(el('path', { class: 'hill ' + l })), ridge: svg.appendChild(el('path', { class: 'ridge ' + l })) };
     this.zero = svg.appendChild(el('line', { class: 'zero' }));
+    this.bolts = svg.appendChild(el('g', { class: 'bolts' }));
     this.halo = svg.appendChild(el('circle', { class: 'halo', r: 13 }));
     this.sun = svg.appendChild(el('circle', { class: 'sun', r: 7 }));
     this.axis = svg.appendChild(el('g', { class: 'axis' }));
@@ -71,6 +72,9 @@ export class Strata {
     this.svg.setAttribute('viewBox', `0 0 ${G.W} ${G.H}`); this.svg.setAttribute('width', G.W); this.svg.setAttribute('height', G.H);
     for (const l of ['oi', 'fund']) if (this.labels[l]) this.labels[l].style.top = G.labelTop[l] + 'px';
     this.ticks(G);
+    const n = v.bolts?.length || 0;
+    while (this.bolts.children.length > n) this.bolts.lastChild.remove();
+    while (this.bolts.children.length < n) { const g = this.bolts.appendChild(el('g')); g.append(el('circle', { r: 11 }), el('path', { d: BOLT, transform: 'translate(-6.4 -6.4) scale(.8)' })); }
     const to = this.shape(G), from = this.shown;
     cancelAnimationFrame(this.raf);
     if (!animate || calm.matches || !from || from.n !== to.n) { this.paint(G, to); return; }
@@ -97,6 +101,10 @@ export class Strata {
     this.zero.setAttribute('visibility', z ? 'visible' : 'hidden');
     if (z) for (const [k, val] of Object.entries({ x1: 0, x2: G.W, y1: s.zero, y2: s.zero })) this.zero.setAttribute(k, val);
     for (const c of [this.sun, this.halo]) { c.setAttribute('cx', this.edge(G)); c.setAttribute('cy', s.price.at(-1)); }
+    [...this.bolts.children].forEach((g, i) => {
+      const px = Math.max(14, Math.min(this.edge(G) - 24, (this.v.bolts[i].t - this.v.t0) / (this.v.t1 - this.v.t0) * this.edge(G))), k = px / G.W * (s.n - 1), a = Math.floor(k), y = s.price[a] + (s.price[Math.min(s.n - 1, a + 1)] - s.price[a]) * (k - a);
+      g.setAttribute('transform', `translate(${px.toFixed(1)} ${Math.max(12, y - 17).toFixed(1)})`);
+    });
     if (this.z) { this.z.setAttribute('visibility', z ? 'visible' : 'hidden'); this.z.setAttribute('y', z ? s.zero - 6 : 0); }
   }
 

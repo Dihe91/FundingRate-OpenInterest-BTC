@@ -1,15 +1,15 @@
 // Les données : le téléphone interroge directement les bourses, sans compte ni clé.
-// Prix et funding : Binance. Open interest : Binance + Bybit. Si une bourse ne répond pas, une autre prend le relais.
+// Prix et funding : Binance. Open interest : Binance + Bybit. Liquidations : Gate. Si une bourse ne répond pas, une autre prend le relais.
 import { COINS, WINDOWS } from 'config';
 import { translate } from 'translate';
 
 const H = 3600e3;
 const num = v => { const n = typeof v === 'string' ? parseFloat(v) : v; return Number.isFinite(n) ? n : null; };
 
-export const VENUES = { binance: 'Binance', bybit: 'Bybit', okx: 'OKX', hyperliquid: 'Hyperliquid' };
+export const VENUES = { binance: 'Binance', bybit: 'Bybit', okx: 'OKX', hyperliquid: 'Hyperliquid', gate: 'Gate' };
 
 export const state = {
-  coins: Object.fromEntries(COINS.map(c => [c.s, { price: null, funding: {}, oiNow: {}, longShare: null, hist: {} }])),
+  coins: Object.fromEntries(COINS.map(c => [c.s, { price: null, funding: {}, oiNow: {}, longShare: null, lastLiq: null, hist: {} }])),
   mood: null,          // indice peur / avidité, 0 à 100
   live: null,          // bourse qui envoie le prix en ce moment
   lastTick: 0,
@@ -82,6 +82,15 @@ const API = {
   },
 };
 
+// Liquidations : les barres de la période, et ce qu'on voit d'habitude en une journée. Rangées : [début, acheteurs fermés en $, vendeurs fermés en $].
+async function liquidations(s, [every, n, , days, skip]) {
+  const get = async (interval, limit) => list(await ask('gate', `https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=${s}_USDT&interval=${interval}&limit=${limit}`))
+    .map(r => [num(r.time) * 1000, num(r.long_liq_usd) || 0, num(r.short_liq_usd) || 0]);
+  const [bars, daily] = every === '1d' ? await get('1d', days).then(d => [d.slice(-n), d]) : await Promise.all([get(every, n), get('1d', days)]);
+  const past = daily.slice(0, -skip);
+  return { bars, perDay: past.length >= 3 ? past.reduce((t, r) => t + r[1] + r[2], 0) / past.length : null };
+}
+
 const first = async (kind, order, s, w) => {
   let why;
   for (const v of order) try { return { venue: v, rows: await API[v][kind](s, w) }; } catch (e) { why = e; }
@@ -101,7 +110,8 @@ export function load(sym, key, force) {
     first('price', ['binance', 'bybit', 'okx', 'hyperliquid'], sym, w),
     API.binance.oi(sym, w), API.bybit.oi(sym, w),
     first('fund', ['binance', 'bybit', 'okx', 'hyperliquid'], sym, w),
-  ]).then(([price, oiA, oiB, fund]) => {
+    liquidations(sym, w.liq),
+  ]).then(([price, oiA, oiB, fund, liq]) => {
     const old = c.hist[key] || {}, val = r => r.status === 'fulfilled' ? r.value : null;
     if (!val(price) && !old.price) throw new Error('aucune bourse ne répond');
     const good = rows => rows && rows.filter(p => p[1] > 0);
@@ -110,6 +120,7 @@ export function load(sym, key, force) {
       price: val(price)?.rows || old.price, priceFrom: val(price)?.venue || old.priceFrom,
       oi: { binance: good(val(oiA)) || old.oi?.binance || null, bybit: good(val(oiB)) || old.oi?.bybit || null },
       fund: val(fund)?.rows || old.fund || null, fundFrom: val(fund)?.venue || old.fundFrom,
+      liq: val(liq) || old.liq || null,
     };
     if (val(price)) { state.savedAt = 0; c.price ??= val(price).rows.at(-1)[1]; }
     if (c.price === null || (!state.live && val(price))) c.price = c.hist[key].price.at(-1)[1];
@@ -180,8 +191,9 @@ const pair = s => s.toLowerCase() + 'usdt';
 const strip = s => (s || '').replace(/USDT$/, '');
 const SOCKETS = [
   { venue: 'binance',
-    url: 'wss://fstream.binance.com/market/stream?streams=' + COINS.flatMap(c => [pair(c.s) + '@miniTicker', pair(c.s) + '@markPrice']).join('/'),
-    read: ({ data: d }) => d && (d.e === '24hrMiniTicker' ? { s: strip(d.s), price: num(d.c) } : d.e === 'markPriceUpdate' ? { s: strip(d.s), rate: num(d.r), next: num(d.T) } : null) },
+    url: 'wss://fstream.binance.com/market/stream?streams=' + COINS.flatMap(c => ['@miniTicker', '@markPrice', '@forceOrder'].map(x => pair(c.s) + x)).join('/'),
+    read: ({ data: d }) => d && (d.e === '24hrMiniTicker' ? { s: strip(d.s), price: num(d.c) } : d.e === 'markPriceUpdate' ? { s: strip(d.s), rate: num(d.r), next: num(d.T) }
+      : d.e === 'forceOrder' ? { s: strip(d.o.s), liq: { t: num(d.o.T), side: d.o.S === 'SELL' ? -1 : 1, usd: (num(d.o.ap) || num(d.o.p)) * (num(d.o.z) || num(d.o.q)) } } : null) },
   { venue: 'bybit', url: 'wss://stream.bybit.com/v5/public/linear', hello: [{ op: 'subscribe', args: COINS.map(c => `tickers.${c.s}USDT`) }], ping: { op: 'ping' },
     read: m => m.topic?.startsWith('tickers.') && { s: strip(m.data.symbol || m.topic.slice(8)), price: num(m.data.lastPrice), rate: num(m.data.fundingRate), next: num(m.data.nextFundingTime), hours: num(m.data.fundingIntervalHour), oi: num(m.data.singleOpenInterest) } },
   { venue: 'hyperliquid', url: 'wss://api.hyperliquid.xyz/ws', hello: COINS.map(c => ({ method: 'subscribe', subscription: { type: 'activeAssetCtx', coin: c.s } })), ping: { method: 'ping' },
@@ -221,6 +233,7 @@ function open() {
       else c.funding[src.venue] = { ...c.funding[src.venue], rate: m.rate, ...(m.hours && { hours: m.hours }), ...(m.next && { next: m.next }) };
     }
     if (m.oi) c.oiNow.bybit = m.oi;
+    if (m.liq?.usd > 0) c.lastLiq = m.liq;
     state.live = src.venue; state.lastTick = Date.now(); state.health[src.venue].ok = true;
     emit(m.s);
   };
@@ -284,18 +297,34 @@ export function view(sym, key) {
     for (let i = 1; i < fund.length; i++) fund[i].a = fund[i - 1].b;
     if (fund.length) fund[0].a = Math.min(fund[0].a, t0);
   } else if (fnow) fund = [{ a: t0, b: now, v: fnow.pct }];
-  const v = { sym, key, t0, t1: now, price, oi, oiVenues: sum?.venues || [], fund, fnow };
+  const v = { sym, key, t0, t1: now, price, oi, oiVenues: sum?.venues || [], fund, fnow, liq: h.liq && { ...h.liq, step: w.liq[2], bars: h.liq.bars.filter(b => b[0] + w.liq[2] / 2 > t0) } };
+  v.bolts = peaks(v.liq);
   return Object.assign(v, readAt(v, now));
 }
 
 export const fundAt = (fund, t) => fund ? (fund.find(s => t < s.b) || fund.at(-1))?.v ?? null : null;
 
+// Les trois plus gros pics de liquidations, s'ils sortent vraiment de l'ordinaire.
+function peaks(liq) {
+  if (!liq?.perDay) return [];
+  const usual = liq.perDay * liq.step / (24 * H);
+  return liq.bars.map(([t, l, s]) => ({ t: t + liq.step / 2, usd: l + s, side: s >= l ? 1 : -1 })).filter(b => b.usd >= 5 * usual && b.usd > 2e4).sort((a, b) => b.usd - a.usd).slice(0, 3);
+}
+
+// Ce qui a été fermé de force jusqu'à l'heure t, comparé à d'habitude sur la même durée.
+function liqAt(liq, t0, t, live) {
+  if (!liq) return null;
+  const rows = live ? liq.bars : liq.bars.filter(b => b[0] + liq.step / 2 <= t), long = rows.reduce((s, b) => s + b[1], 0), short = rows.reduce((s, b) => s + b[2], 0), usd = long + short;
+  const days = (t - t0) / (24 * H), share = usd ? short / usd : .5;
+  return { long, short, usd, side: share >= .6 ? 1 : share <= .4 ? -1 : 0, ratio: liq.perDay && t - t0 > 3 * H ? usd / (liq.perDay * days) : null };
+}
+
 // La lecture entre le bord gauche du graphique et l'heure t.
 export function readAt(v, t) {
   const pct = pts => pts ? (valueAt(pts, t) / pts[0][1] - 1) * 100 : null;
   const live = t >= v.t1, hours = Math.max(1, (t - v.t0) / H);
-  const r = { at: t, value: valueAt(v.price, t), dPrice: pct(v.price), oiValue: v.oi ? valueAt(v.oi, t) : null, dOi: pct(v.oi), funding: live && v.fnow ? v.fnow.pct : fundAt(v.fund, t) };
-  r.say = translate({ sym: v.sym, hours, dPrice: r.dPrice, dOi: r.dOi, funding: r.funding });
+  const r = { at: t, value: valueAt(v.price, t), dPrice: pct(v.price), oiValue: v.oi ? valueAt(v.oi, t) : null, dOi: pct(v.oi), funding: live && v.fnow ? v.fnow.pct : fundAt(v.fund, t), liqSum: liqAt(v.liq, v.t0, t, live) };
+  r.say = translate({ sym: v.sym, hours, dPrice: r.dPrice, dOi: r.dOi, funding: r.funding, liq: r.liqSum?.ratio != null ? r.liqSum : null });
   return r;
 }
 

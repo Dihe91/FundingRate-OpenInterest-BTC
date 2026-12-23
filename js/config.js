@@ -46,8 +46,9 @@ export const BY = Object.fromEntries(COINS.map(c => [c.s, c]));
 const H = 3600e3;
 
 // Les trois durées proposées, et le pas demandé à chaque bourse.
+// liq : pas des liquidations, nombre de barres, durée d'une barre, jours demandés pour la moyenne habituelle, jours récents à ne pas y compter.
 export const WINDOWS = {
-  '24h': { label:'24 h', since:'en 24 heures', hours:24,  step:H/4, n:97,  binance:'15m', bybit:['15','15min'], okx:'15m', hl:'15m', fund:8 },
-  '7j':  { label:'7 j',  since:'en 7 jours',   hours:168, step:H,   n:169, binance:'1h',  bybit:['60','1h'],    okx:'1H',  hl:'1h',  fund:48 },
-  '30j': { label:'30 j', since:'en 30 jours',  hours:720, step:4*H, n:181, binance:'4h',  bybit:['240','4h'],   okx:'4H',  hl:'4h',  fund:190 },
+  '24h': { label:'24 h', since:'en 24 heures', hours:24,  step:H/4, n:97,  binance:'15m', bybit:['15','15min'], okx:'15m', hl:'15m', fund:8,   liq:['1h', 25, H, 9, 2] },
+  '7j':  { label:'7 j',  since:'en 7 jours',   hours:168, step:H,   n:169, binance:'1h',  bybit:['60','1h'],    okx:'1H',  hl:'1h',  fund:48,  liq:['4h', 43, 4*H, 30, 8] },
+  '30j': { label:'30 j', since:'en 30 jours',  hours:720, step:4*H, n:181, binance:'4h',  bybit:['240','4h'],   okx:'4H',  hl:'4h',  fund:190, liq:['1d', 31, 24*H, 91, 31] },
 };

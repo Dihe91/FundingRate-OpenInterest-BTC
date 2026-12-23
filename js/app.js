@@ -1,6 +1,6 @@
 import { COINS, BY, WINDOWS } from 'config';
 import { state, onChange, load, loadAll, refreshNow, refreshDetails, refreshMood, start, stop, restore, view, venuesFunding, VENUES } from 'feeds';
-import { market, rentPerDay, LEAN } from 'translate';
+import { market, rentPerDay, often } from 'translate';
 import { Strata, hillPath } from 'strata';
 import * as f from 'format';
 import { buildGuide, updateGuide } from 'guide';
@@ -39,7 +39,7 @@ const strata = new Strata($('.strata'), r => {
 // Sur un écran étroit, le paysage remplit tout ce qui reste sous la conclusion.
 function fit() {
   const box = $('.strata'), narrow = getComputedStyle($('.left', pages.coin)).display === 'contents';
-  const h = narrow ? Math.max(290, pages.coin.clientHeight - box.offsetTop - 34) + 'px' : '';   // 34 px laissent deviner la suite
+  const h = narrow ? Math.max(255, pages.coin.clientHeight - box.offsetTop - 34) + 'px' : '';   // 34 px laissent deviner la suite
   if (box.style.height !== h) box.style.height = h;
 }
 new ResizeObserver(() => { if (ui.page === 'coin') fit(); }).observe(pages.coin);
@@ -130,10 +130,10 @@ async function setKey(k) {
 // Quand un chiffre hésite autour d'un seuil, la phrase attend 8 secondes avant de changer. Un vrai mouvement passe tout de suite.
 const memo = new Map();
 function steady(v) {
-  const id = v.sym + v.key, s = v.say, now = [s.p, s.o, s.g].join(), m = memo.get(id), t = Date.now();
+  const id = v.sym + v.key, s = v.say, now = [s.p, s.o, s.g, s.health.key].join(), m = memo.get(id), t = Date.now();
   if (!m || m.now === now) { memo.set(id, { now, say: s }); return s; }
   if (m.next !== now) { m.next = now; m.t = t; }
-  const jump = ['p', 'o', 'g'].some(k => m.say[k] === null || s[k] === null || Math.abs(s[k] - m.say[k]) >= 2);
+  const jump = s.health.key !== m.say.health.key && s.p !== m.say.p || ['p', 'o', 'g'].some(k => m.say[k] === null || s[k] === null || Math.abs(s[k] - m.say[k]) >= 2);
   if (!jump && t - m.t < 8000) return m.say;
   memo.set(id, { now, say: s }); return s;
 }
@@ -164,7 +164,10 @@ function paintTout() {
   if (m) {
     put(h, m.title);
     const mood = state.mood;
-    html(p, `<span>${m.text}</span>` + (mood == null ? '' : `<span>Humeur générale\u00a0: ${mood < 25 ? 'grosse peur' : mood < 45 ? 'peur' : mood <= 55 ? 'neutre' : mood <= 75 ? 'avidité' : 'grosse avidité'}, ${mood} sur 100.</span>`));
+    const who = k => all.filter(([, v]) => v?.say?.health.key === k).map(([c]) => c.s), risky = who('levier'), forced = who('force');
+    const names = l => l.length > 4 ? `${l.length} cryptos` : l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l.at(-1) : l[0];
+    const flag = [[risky, 'alert', 'Trop de levier'], [forced, 'bolt', 'Mouvement forcé']].filter(x => x[0].length).map(([l, k, txt]) => `<span class="flag">${f.icon(k)}${txt} sur ${names(l)}.</span>`).join('');
+    html(p, `<span>${m.text}</span>` + flag + (mood == null ? '' : `<span>Humeur générale\u00a0: ${mood < 25 ? 'grosse peur' : mood < 45 ? 'peur' : mood <= 55 ? 'neutre' : mood <= 75 ? 'avidité' : 'grosse avidité'}, ${mood} sur 100.</span>`));
   } else if (ui.failed) {
     put(h, 'Les bourses ne répondent pas'); html(p, RETRY);
   }
@@ -175,8 +178,8 @@ function paintTout() {
     if (!v) { if (p) put($('.tp', t), f.price(p)); continue; }
     put($('.tp', t), f.price(v.value));
     html($('.tc', t), f.arrow(Math.sign(Math.round(v.dPrice * 10))) + f.pctPlain(v.dPrice));
-    put($('.ts', t), v.say?.short || '');
-    t.setAttribute('aria-label', `${c.name}, ${f.price(v.value)}, ${f.pct(v.dPrice)}. ${v.say?.title || ''}`);
+    html($('.ts', t), v.say ? `<span>${v.say.short}</span>${v.say.health.key === 'calme' ? '' : f.icon(v.say.health.icon)}` : '');
+    t.setAttribute('aria-label', `${c.name}, ${f.price(v.value)}, ${f.pct(v.dPrice)}. ${v.say ? v.say.title + '. ' + v.say.health.label : ''}`);
     $('path', t).setAttribute('d', hillPath(v.price, 100, 48, 2) + 'L100 50L0 50Z');
   }
 }
@@ -195,7 +198,9 @@ function paintCoin() {
   put($('.px', page), f.price(r.value));
   html($('.ch', page), `${f.arrow(Math.sign(Math.round(r.dPrice * 10)))}<b>${f.pctPlain(r.dPrice)}</b> <span>${past ? 'à ce moment-là' : age() || f.fr(w.since)}</span>`);
   put($('.verdict h2', page), s.title); html($('.why', page), f.esc(s.why));
-  $('.rope b', page).style.setProperty('--at', s.lean); $('.rope', page).setAttribute('aria-label', `Qui mène ? ${LEAN[s.lean]}.`);
+  const hz = s.health, box = $('.health', page);
+  html($('b', box), f.icon(hz.icon) + hz.label); put($('p', box), hz.reason); box.dataset.k = hz.key;
+  put($('.reason h3', page), hz.label); put($('.reason p', page), hz.reason);
 
   const oiUsd = r.oiValue == null ? null : r.oiValue * r.value, rent = r.funding == null ? null : rentPerDay(r.funding);
   const [oi, fu] = $$('.cap', page);
@@ -208,6 +213,16 @@ function paintCoin() {
   put($('.v', d), f.fund(r.funding));
   put($('.s', d), s.funding + (rent == null ? '' : rent < .005 ? '' : ` Pour 1\u00a0000\u00a0$ misés à la ${r.funding >= 0 ? 'hausse' : 'baisse'}, ${f.dollars(rent)} par jour.`));
   put($('.watch p', page), s.watch);
+
+  const q = r.liqSum, liq = $('.liq', page); liq.hidden = !q;
+  if (q) {
+    const say = often(q.ratio), side = q.side > 0 ? 'surtout des vendeurs' : q.side < 0 ? 'surtout des acheteurs' : 'autant d’acheteurs que de vendeurs';
+    put($('.l-say', liq), q.usd < 1 ? 'Aucun pour l’instant.' : (say ? say.charAt(0).toUpperCase() + say.slice(1) + ', ' + side : side.charAt(0).toUpperCase() + side.slice(1)) + '.');
+    const top = Math.max(1, ...v.liq.bars.map(b => Math.max(b[1], b[2])));
+    html($('.bars', liq), v.liq.bars.map(b => `<i class="${past && b[0] > r.at ? 'off' : ''}"><b style="height:${(b[2] / top * 100).toFixed(1)}%"></b><u style="height:${(b[1] / top * 100).toFixed(1)}%"></u></i>`).join(''));
+    const last = state.coins[ui.coin].lastLiq;
+    put($('.l-src', liq), f.fr(`En haut les vendeurs, en bas les acheteurs. ${f.money(q.usd)} ${past ? 'jusque-là' : w.since} sur Gate.${v.bolts.length ? ' Les éclairs sur la courbe marquent les pics.' : ''}${last && !past ? ` Dernier vu sur Binance : ${f.hour(last.t)}, un ${last.side > 0 ? 'vendeur' : 'acheteur'}, ${f.money(last.usd)}.` : ''}`));
+  }
 
   const k = state.coins[ui.coin], crowd = $('.crowd', page), ven = $('.venues', page);
   crowd.hidden = !k.longShare;

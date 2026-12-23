@@ -19,19 +19,19 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preload" href="fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="css/style.css?v=4">
 <!-- Après une modification, augmenter tous les v= de cette page : les téléphones prennent alors la nouvelle version. -->
 <script type="importmap">
 { "imports": {
-  "config": "./js/config.js?v=3",
-  "translate": "./js/translate.js?v=3",
-  "feeds": "./js/feeds.js?v=3",
-  "strata": "./js/strata.js?v=3",
-  "guide": "./js/guide.js?v=3",
-  "format": "./js/format.js?v=3"
+  "config": "./js/config.js?v=4",
+  "translate": "./js/translate.js?v=4",
+  "feeds": "./js/feeds.js?v=4",
+  "strata": "./js/strata.js?v=4",
+  "guide": "./js/guide.js?v=4",
+  "format": "./js/format.js?v=4"
 } }
 </script>
-<script type="module" src="js/app.js?v=3"></script>
+<script type="module" src="js/app.js?v=4"></script>
 </head>
 <body>
 <div id="app" data-view="tout">
@@ -76,18 +76,17 @@
         <div class="verdict">
           <h2 aria-live="polite"></h2>
           <p class="why"></p>
+          <div class="health"><b aria-live="polite"></b><p></p></div>
         </div>
         <div class="notes">
-          <figure class="rope" aria-label="Qui mène ?">
-            <div class="track"><i></i><i></i><i></i><i></i><i></i><b></b></div>
-            <figcaption><span>Vendeurs</span><span>Équilibre</span><span>Acheteurs</span></figcaption>
-          </figure>
+          <div class="reason"><h3></h3><p></p></div>
           <dl class="three">
             <div><dt>Prix</dt><dd class="v"></dd><dd class="s"></dd></div>
             <div><dt>Open interest</dt><dd class="v"></dd><dd class="s"></dd></div>
             <div><dt>Funding rate</dt><dd class="v"></dd><dd class="s"></dd></div>
           </dl>
           <div class="watch"><h3>À surveiller</h3><p></p></div>
+          <div class="liq" hidden><h3>Paris fermés de force</h3><p class="l-say"></p><div class="bars" aria-hidden="true"></div><p class="l-src"></p></div>
           <div class="crowd" hidden><h3></h3><div class="split"><i></i></div><p></p></div>
           <div class="venues" hidden><h3>Le funding sur chaque bourse</h3><ul></ul><p>En % toutes les 8 heures.</p></div>
           <p class="fine"><span class="src"></span> Lecture automatique des chiffres, pas un conseil d’achat ou de vente. <a href="#comprendre">Comment lire tout ça</a></p>

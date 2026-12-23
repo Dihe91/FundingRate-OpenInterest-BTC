@@ -47,13 +47,13 @@ const CASES = {
   '1,1':   ['Les acheteurs mènent', 'Les acheteurs mènent largement',
             'Le prix monte et de nouveaux paris arrivent : la hausse est portée par de l’argent frais.', 'Acheteurs en tête'],
   '1,0':   ['Ça monte, sans nouveaux paris', 'Ça monte fort, sans nouveaux paris',
-            'Le prix monte, mais le total des paris ne bouge pas. La hausse avance sans renfort.', 'Hausse sans renfort'],
+            'Le prix monte, mais le total des paris ne bouge pas. Ce sont sans doute de vrais achats, pas des paris à crédit.', 'Monte sans levier'],
   '1,-1':  ['Les vendeurs lâchent prise', 'Les vendeurs s’enfuient',
             'Le prix monte alors que des paris se ferment. Ce sont sans doute des vendeurs qui rachètent pour sortir. Ce genre de hausse peut s’essouffler plus vite.', 'Vendeurs en fuite'],
   '-1,1':  ['Les vendeurs mènent', 'Les vendeurs mènent largement',
             'Le prix baisse et de nouveaux paris arrivent : de plus en plus de monde mise sur la baisse.', 'Vendeurs en tête'],
   '-1,0':  ['Ça baisse, sans nouveaux paris', 'Ça baisse fort, sans nouveaux paris',
-            'Le prix recule, mais le total des paris ne bouge pas. Pas de ruée vers la sortie, pas d’attaque des vendeurs non plus.', 'Baisse sans panique'],
+            'Le prix recule, mais le total des paris ne bouge pas. Pas de ruée vers la sortie, pas d’attaque des vendeurs non plus.', 'Baisse ordinaire'],
   '-1,-1': ['Les acheteurs lâchent prise', 'Les acheteurs s’enfuient',
             'Le prix baisse et des paris se ferment. Des acheteurs sortent, parfois de force. Le marché se vide de ses excès.', 'Acheteurs en fuite'],
   '0,1':   ['La tension monte', 'La tension monte',
@@ -69,13 +69,11 @@ const NO_OI = {
 };
 
 function watch(p, o, g) {
-  if (g === 2 && p >= 0) return 'Les acheteurs sont nombreux et paient cher. Si le prix se retourne, ils devront sortir vite et la chute peut s’accélérer.';
-  if (g === 2) return 'Le prix baisse, mais les acheteurs s’accrochent et paient cher. S’ils lâchent, la baisse peut continuer.';
-  if (g === -2 && p > 0) return 'Beaucoup de vendeurs sont pris à contre-pied. S’ils rachètent en urgence, le prix peut bondir.';
-  if (g === -2) return 'Beaucoup de monde mise sur la baisse et paie pour ça. Un rebond surprise les forcerait à racheter vite.';
+  if (g === 2) return 'Le funding. S’il redescend vers 0,01 % sans nouvelle chute du prix, le risque se dégonfle.';
+  if (g === -2) return 'Le funding. S’il remonte vers zéro sans envolée du prix, la pression retombe.';
   if (o === null) return 'Dès que l’open interest revient, le site pourra dire si de l’argent frais arrive.';
   if (p > 0 && o > 0) return (g === 1 ? 'Les acheteurs commencent à payer plus cher. ' : '') + 'Tant que les paris augmentent avec le prix, la hausse garde son soutien.';
-  if (p > 0 && o === 0) return 'Si de nouveaux paris arrivent, la hausse prend de la force. Sinon, elle peut s’essouffler.';
+  if (p > 0 && o === 0) return 'L’arrivée de nouveaux paris. Elle donnerait de la vitesse à la hausse, mais aussi plus de risque.';
   if (p > 0) return 'Est-ce que les paris reviennent ? Sans eux, la hausse manque de soutien.';
   if (p < 0 && o > 0) return 'Tant que les paris augmentent pendant la baisse, la pression des vendeurs continue.';
   if (p < 0 && o === 0) return 'Si les paris se mettent à augmenter, c’est sans doute que les vendeurs attaquent.';
@@ -85,10 +83,44 @@ function watch(p, o, g) {
   return 'Moins de paris, c’est souvent moins de mouvement dans l’immédiat.';
 }
 
-export const LEAN = { 2: 'Les acheteurs, largement', 1: 'Les acheteurs', 0: 'Personne', '-1': 'Les vendeurs', '-2': 'Les vendeurs, largement' };
+// ---------- Sain ou pas ? ----------
+
+// Les liquidations comptent quand elles dépassent 2,5 fois la normale, du côté qui pousse le prix.
+export const FORCED = 2.5;
+export const HEALTH = {
+  sain:   { icon: 'ok',    label: 'Mouvement plutôt sain' },
+  levier: { icon: 'alert', label: 'Attention, trop de levier' },
+  force:  { icon: 'bolt',  label: 'Mouvement forcé' },
+  doute:  { icon: 'dots',  label: 'À confirmer' },
+  calme:  { icon: 'equal', label: 'Pas de grand mouvement' },
+};
+
+// liq : { ratio (1 = comme d'habitude), side (1 : surtout des vendeurs fermés de force, -1 : surtout des acheteurs) } ou null
+function health(p, o, g, liq) {
+  const up = p > 0, hot = Math.abs(g) === 2 || (Math.abs(g) === 1 && o === 2), wave = liq ? ' ni vague de liquidations' : '';
+  const out = (key, reason) => ({ key, ...HEALTH[key], reason: fr(reason) });
+  if (hot) {
+    if (p === 0) return out('levier', 'Le prix bouge peu, mais beaucoup de monde parie à crédit. Ça peut partir d’un coup.');
+    if (g > 0) return out('levier', up ? 'Beaucoup d’acheteurs parient à crédit et paient cher pour rester. Ce genre de hausse peut se dégonfler d’un coup.' : 'Beaucoup d’acheteurs à crédit sont encore là. S’ils sont forcés de vendre, la baisse peut accélérer.');
+    return out('levier', up ? 'Beaucoup de vendeurs parient à crédit. S’ils sont forcés de racheter, le prix peut s’emballer puis retomber.' : 'Beaucoup de vendeurs parient à crédit. Un rebond brutal est possible.');
+  }
+  if (p === 0) return out('calme', 'Rien d’inhabituel dans les chiffres.');
+  if (liq && liq.ratio >= FORCED && liq.side === Math.sign(p)) {
+    const n = Math.round(liq.ratio);
+    return out('force', up ? `Des vendeurs ont été fermés de force, ${n} fois plus que d’habitude. Leurs rachats poussent le prix, et ça peut retomber ensuite.`
+      : `Des acheteurs ont été fermés de force, ${n} fois plus que d’habitude. Leurs ventes enfoncent le prix, et ça peut se calmer ensuite.`);
+  }
+  if (o === null) return out('doute', 'L’open interest manque pour l’instant, impossible de trancher.');
+  if (o < 0) return out('doute', up ? 'Le prix monte pendant que des paris se ferment. Il faut voir si de l’argent frais prend le relais.' : 'Le prix baisse pendant que des paris se ferment. Il faut voir si les départs s’arrêtent.');
+  if (!up) return out('sain', `Pas d’excès de levier${wave}. C’est une baisse ordinaire.`);
+  return out('sain', o > 0 ? `De nouveaux paris arrivent, sans excès de levier${wave}.` : `Pas d’excès de levier${wave}. Ce sont plutôt de vrais achats.`);
+}
+
+// « 4 fois plus que d'habitude »
+export const often = r => r == null ? '' : r >= FORCED ? `${Math.round(r)} fois plus que d’habitude` : r >= 1.5 ? 'plus que d’habitude' : r >= .6 ? 'comme d’habitude' : 'moins que d’habitude';
 
 // Traduit des niveaux déjà classés (p, o, g valent -2, -1, 0, 1, 2 ou null).
-export function phrase({ p, o, g }) {
+export function phrase({ p, o, g, liq = null }) {
   if (p === null) return null;
   const sp = Math.sign(p), strong = Math.abs(p) === 2;
   let title, why, short;
@@ -103,12 +135,11 @@ export function phrase({ p, o, g }) {
   return {
     p, o, g, title, why: fr(why), short,
     price: PRICE[p], oi: o === null ? 'Donnée indisponible pour l’instant.' : OI[o], funding: g === null ? 'Donnée indisponible pour l’instant.' : FUND[g],
-    watch: fr(watch(p, o, g)),
-    lean: sp === 0 ? 0 : sp * (strong && o > 0 ? 2 : 1),
+    watch: fr(watch(p, o, g)), health: health(p, o, g, liq),
   };
 }
 
-export const translate = x => phrase(levels(x));
+export const translate = x => phrase({ ...levels(x), liq: x.liq });
 
 // Le loyer payé sur 1 000 $ de pari pendant une journée, au taux actuel (funding en % par 8 h).
 export const rentPerDay = funding => Math.abs(funding) / 100 * 1000 * 3;

@@ -1,14 +1,14 @@
 // La page « Comprendre ».
 import { BY, COINS, WINDOWS } from 'config';
-import { phrase, limits, levels, rentPerDay, FUNDING } from 'translate';
+import { phrase, limits, levels, rentPerDay, FUNDING, FORCED, HEALTH, often } from 'translate';
 import { state, VENUES } from 'feeds';
 import { hillPath } from 'strata';
 import * as f from 'format';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-let root, bets = 5, rate = null, sim = { p: 1, o: 1, g: 0 };
+let root, bets = 5, rate = null, sim = { p: 1, o: 1, g: 0, l: 0 };
 
-const CHAPTERS = [['paris', 'Les paris'], ['prix', 'Prix'], ['oi', 'Open interest'], ['fund', 'Funding rate'], ['exemple', 'Exemple en direct'], ['simu', 'Traducteur'], ['quatre', 'Les 4 situations'], ['pieges', 'Pièges'], ['seuils', 'Seuils'], ['mots', 'Petit lexique'], ['sources', 'Sources']];
+const CHAPTERS = [['paris', 'Les paris'], ['prix', 'Prix'], ['oi', 'Open interest'], ['fund', 'Funding rate'], ['sain', 'Sain ou pas ?'], ['liq', 'Liquidations'], ['exemple', 'Exemple en direct'], ['simu', 'Traducteur'], ['quatre', 'Les 4 situations'], ['pieges', 'Pièges'], ['seuils', 'Seuils'], ['mots', 'Petit lexique'], ['sources', 'Sources']];
 
 const choice = (name, label, opts) => `<fieldset data-sim="${name}"><legend>${label}</legend><div class="pick">${opts.map(([v, t]) => `<button type="button" data-v="${v}">${t}</button>`).join('')}</div></fieldset>`;
 
@@ -25,7 +25,6 @@ const WORDS = [
   ['Long', 'Un pari sur la hausse. Sur ce site : « acheteur ».'],
   ['Short', 'Un pari sur la baisse. Sur ce site : « vendeur ».'],
   ['Levier', 'Parier plus que ce qu’on a. Avec un levier de 10, 100 $ permettent de parier 1 000 $. Les gains sont multipliés par 10, les pertes aussi.'],
-  ['Liquidation', 'La bourse ferme ton pari de force parce que tes pertes ont mangé ta mise.'],
   ['Short squeeze', 'Le prix monte, les vendeurs sont obligés de racheter pour limiter les dégâts, et leurs rachats font monter le prix encore plus vite.'],
   ['Long squeeze', 'La même chose à l’envers : les acheteurs vendent en urgence et la chute s’accélère.'],
   ['Comptes à la hausse', 'Sur 100 comptes ouverts sur la bourse, combien misent sur la hausse. Un petit compte pèse autant qu’un gros, donc la majorité peut se tromper.'],
@@ -84,6 +83,27 @@ export function buildGuide(el) {
     <p data-out="text"></p>
   </div></section>
 
+  <section data-ch="sain" class="wide"><div>
+    <h2>Sain ou pas ? Les cinq verdicts</h2>
+    <p>Quand le prix monte ou baisse d’un coup, la vraie question est de savoir si le mouvement tient debout tout seul. Le site regarde s’il repose sur du <b>levier</b>, c’est-à-dire sur des paris à crédit, ou sur des paris fermés de force. Il affiche alors un de ces verdicts.</p>
+  </div><ul class="five">
+    <li>${f.icon('ok')}<div><h3>${HEALTH.sain.label}</h3><p>Le funding est normal, les paris ne fondent pas, et il n’y a pas de vague de liquidations. Le mouvement ne repose pas sur des excès.</p></div></li>
+    <li>${f.icon('alert')}<div><h3>${HEALTH.levier.label}</h3><p>Le funding est très loin de la normale, ou les paris gonflent très vite pendant qu’il s’écarte. Trop de monde parie à crédit du même côté. Ça peut se retourner d’un coup.</p></div></li>
+    <li>${f.icon('bolt')}<div><h3>${HEALTH.force.label}</h3><p>Des paris sont fermés de force, au moins ${String(FORCED).replace('.', ',')} fois plus que d’habitude, et ça pousse le prix. C’est mécanique, pas forcément une vraie nouvelle.</p></div></li>
+    <li>${f.icon('dots')}<div><h3>${HEALTH.doute.label}</h3><p>Le prix bouge pendant que des paris se ferment, ou il manque un chiffre. Il vaut mieux attendre la suite avant de conclure.</p></div></li>
+    <li>${f.icon('equal')}<div><h3>${HEALTH.calme.label}</h3><p>Le prix n’a pas assez bougé pour qu’il y ait quelque chose à juger.</p></div></li>
+  </ul></section>
+
+  <section data-ch="liq"><div>
+    <h2>Les liquidations : les paris fermés de force</h2>
+    <p>Quelqu’un qui parie à crédit n’a mis qu’une petite partie de la somme. Si le prix va trop loin contre lui, la bourse ferme son pari sans lui demander son avis. C’est une liquidation.</p>
+    <p>Un <b>acheteur</b> liquidé est vendu de force, et ça fait baisser le prix encore plus. Un <b>vendeur</b> liquidé est racheté de force, et ça le fait monter encore plus. Les liquidations s’enchaînent alors comme des dominos.</p>
+    <p>C’est ce qui explique beaucoup de chutes et de bonds très brutaux. Sur la courbe du prix, un éclair marque les heures où il y en a eu beaucoup plus que d’habitude.</p>
+  </div><div class="demo dom">
+    <p><b>Une chute en dominos</b></p>
+    <ol><li>Le prix baisse un peu.</li><li>Les acheteurs les plus endettés sont vendus de force.</li><li>Ces ventes font encore baisser le prix.</li><li>D’autres acheteurs sont vendus de force à leur tour.</li><li>Quand il n’y a plus personne à sortir, la chute ralentit souvent.</li></ol>
+  </div></section>
+
   <section data-ch="exemple" class="wide"><div>
     <h2>Exemple en direct <span data-out="on"></span></h2>
     <p>Voilà comment le site traduit les chiffres de maintenant, étape par étape. Pour un autre exemple, ouvre une autre crypto puis reviens ici.</p>
@@ -91,11 +111,12 @@ export function buildGuide(el) {
 
   <section data-ch="simu" class="wide sim"><div>
     <h2>Le traducteur, à toi de jouer</h2>
-    <p>Choisis ce que font les trois chiffres. Le site te donne la traduction, avec exactement les mêmes règles que la page en direct.</p>
+    <p>Choisis ce que font les chiffres. Le site te donne la traduction, avec exactement les mêmes règles que la page en direct.</p>
     ${choice('p', 'Le prix', [[-1, 'baisse'], [0, 'bouge peu'], [1, 'monte']])}
     ${choice('o', 'L’open interest', [[-1, 'baisse'], [0, 'bouge peu'], [1, 'monte']])}
-    ${choice('g', 'Le funding rate', [[-2, 'négatif'], [0, 'normal'], [2, 'très élevé']])}
-  </div><div class="answer" aria-live="polite"><h3></h3><p class="a-why"></p><p class="a-fund"></p><h4>À surveiller</h4><p class="a-watch"></p></div></section>
+    ${choice('g', 'Le funding rate', [[-2, 'très négatif'], [0, 'normal'], [2, 'très élevé']])}
+    ${choice('l', 'Les liquidations', [[0, 'normales'], [1, 'très nombreuses']])}
+  </div><div class="answer" aria-live="polite"><h3></h3><p class="a-why"></p><p class="a-fund"></p><p class="a-health"></p><p class="a-reason"></p><h4>À surveiller</h4><p class="a-watch"></p></div></section>
 
   <section data-ch="quatre" class="wide"><div>
     <h2>Les quatre situations à connaître</h2>
@@ -130,7 +151,7 @@ export function buildGuide(el) {
   <section data-ch="sources"><div>
     <h2>D’où viennent les chiffres</h2>
     <p>Ton téléphone interroge directement les bourses. Il n’y a ni compte, ni clé, ni serveur au milieu.</p>
-    <p>Le prix et le funding viennent de <b>Binance</b>. L’open interest additionne <b>Binance</b> et <b>Bybit</b>. La comparaison du funding ajoute <b>OKX</b> et <b>Hyperliquid</b>. Si une bourse ne répond pas, le site passe à la suivante. L’indice peur et avidité vient d’Alternative.me.</p>
+    <p>Le prix et le funding viennent de <b>Binance</b>. L’open interest additionne <b>Binance</b> et <b>Bybit</b>. Les liquidations viennent de <b>Gate</b>, une seule bourse : c’est la comparaison avec d’habitude qui compte, pas le total. La comparaison du funding ajoute <b>OKX</b> et <b>Hyperliquid</b>. Si une bourse ne répond pas, le site passe à la suivante. L’indice peur et avidité vient d’Alternative.me.</p>
     <p>Le prix se met à jour en continu, l’open interest toutes les 30 secondes sur la crypto affichée.</p>
   </div><div>
     <ul class="health"></ul>
@@ -169,9 +190,12 @@ function drawRent() {
 
 function drawSim() {
   for (const s of $$('[data-sim]', root)) for (const b of $$('button', s)) b.setAttribute('aria-pressed', +b.dataset.v === sim[s.dataset.sim]);
-  const r = phrase(sim), a = $('.answer', root);
+  const r = phrase({ ...sim, liq: { ratio: sim.l ? 4 : 1, side: Math.sign(sim.p) } }), a = $('.answer', root);
+  $('.a-health', a).innerHTML = f.icon(r.health.icon) + r.health.label; $('.a-reason', a).textContent = r.health.reason;
   $('h3', a).textContent = r.title; $('.a-why', a).textContent = r.why; $('.a-fund', a).textContent = r.funding; $('.a-watch', a).textContent = r.watch;
 }
+
+const liqText = q => { const o = often(q.ratio); return (o ? o.charAt(0).toUpperCase() + o.slice(1) + ', ' : 'Paris fermés de force, ') + (q.side > 0 ? 'surtout des vendeurs.' : q.side < 0 ? 'surtout des acheteurs.' : 'autant d’acheteurs que de vendeurs.'); };
 
 export function updateGuide(v, key) {
   const w = WINDOWS[key];
@@ -196,8 +220,10 @@ export function updateGuide(v, key) {
     ['Le prix', f.pct(v.dPrice), `${s.price} C’est ${how(s.p, L.price)}.`],
     ['L’open interest', s.o === null ? 'indisponible' : f.pct(v.dOi), s.o === null ? s.oi : `${s.oi} C’est ${how(s.o, L.oi)}.${oiUsd ? ` Au total, ${f.big(oiUsd)} sont en jeu.` : ''}`],
     ['Le funding rate', f.fund(v.funding), s.funding],
+    ['Les liquidations', v.liqSum ? f.money(v.liqSum.usd) : 'indisponible', v.liqSum ? liqText(v.liqSum) : 'Donnée indisponible pour l’instant.'],
+    ['Le verdict', s.health.label, s.health.reason],
     ['La traduction', s.title, `${s.why} À surveiller\u00a0: ${s.watch.charAt(0).toLowerCase() + s.watch.slice(1)}`],
-  ].map(([t, n, x], i) => `<li class="${i === 3 ? 'end' : ''}"><h3>${t}</h3><b>${n}</b><p>${x}</p></li>`).join('');
+  ].map(([t, n, x], i) => `<li class="${i > 3 ? 'end' : ''}"><h3>${t}</h3><b>${n}</b><p>${x}</p></li>`).join('');
   const ol = $('.steps', root); if (ol._h !== step) { ol.innerHTML = step; ol._h = step; }
 
   const rows = ['price', 'oi'].map((k, i) => `<tr><th>${['Prix', 'Open interest'][i]}</th><td>moins de ${f.limit(L[k][0])}</td><td>plus de ${f.limit(L[k][0])}</td><td>plus de ${f.limit(L[k][1])}</td></tr>`).join('');
